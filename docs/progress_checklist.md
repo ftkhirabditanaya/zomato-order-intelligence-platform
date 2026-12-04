@@ -12,7 +12,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 | Inspect working directory | VERIFIED empty initially |
 | Python/Git/terminal/package inspection | VERIFIED |
 | Phased roadmap | VERIFIED |
-| Part A Task1 repository+unchanged generator+outputs | TESTED |
+| Part A Task1 repository+unchanged generator+outputs | VERIFIED + committed `604c5e6` |
 | Part A Tasks2–8 cleaning/audit | NOT STARTED |
 | Part B Stage1 ETA | NOT STARTED |
 | Part B Stage2 cancellation | NOT STARTED |
@@ -24,7 +24,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 | Final submission readiness | NOT STARTED |
 
 ## Part A
-- Task1 create repo required layout + unchanged generator + eight outputs + README data dictionary: **TESTED**; Git commit pending.
+- Task1 create repo required layout + unchanged generator + eight outputs + README data dictionary: **VERIFIED**; commit `604c5e6`.
 - Task2 `clean_orders` four ordered steps + missing log: **NOT STARTED**.
 - Task3 assertions + cleaned count: **NOT STARTED**.
 - Task4 80/20 seed42 stratified + outliers + imputation: **NOT STARTED**.
@@ -76,7 +76,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 Python3.11.0; pip26.1.2; Git2.56.0.windows.1; PowerShell5.1.26100.9818; Windows_NT; no GitHub CLI; no HF cache; no Git remote; no defaultBranch configured; global user `ftkhirabditanaya` + configured email (not secret).
 
 ## Git history
-No commits claimed yet. Real local `main` commits only; no backdating/artificial. Final requirement ≥12 meaningful commits across≥8 actual days Dec1–20 2026 cannot be proven in single session on Dec4; verify `git log` day20.
+Real local commits on `main`; actual hashes/count/dates come from `git log`; no backdating/artificial. First commit `604c5e6` `Create reproducible synthetic data generator`. Final requirement ≥12 meaningful commits across≥8 actual days Dec1–20 2026 cannot be proven in single session on Dec4; verify `git log` day20.
 
 ## Reports
 All seven Part reports + three model docs + decisions + verification log **NOT STARTED**. No metrics fabricated. Part A reference counts verified; final numbers must come from scripts.
