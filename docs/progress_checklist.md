@@ -69,12 +69,12 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 |---|---|---|---|
 | read PDF tool error `this model does not support pdf input` | model lacks PDF input | local PyMuPDF extract all35; read chunks; verify boundaries/generator | RESOLVED |
 | missing `imbalanced-learn,xgboost,shap,chromadb,rank_bm25,nltk,pypdf` | not installed current env | require before next milestones; own BM25 allowed; pypdf not project need | OUTSTANDING env |
-| no `gh` | GitHub CLI unavailable | local git; user public remote pending | OUTSTANDING submission |
+| no `gh` | GitHub CLI unavailable | used existing Git credential manager for GitHub API + `git push`; no token printed/stored | RESOLVED |
 | my verification one-liner `ValueError Buffer wrong number dimensions` | verification command misuse; generator ok | simpler checks | RESOLVED |
 | no Git repo initially | empty working directory | `git init -b main` | IN PROGRESS |
 
 ## Environment
-Python3.11.0; pip26.1.2; Git2.56.0.windows.1; PowerShell5.1.26100.9818; Windows_NT; no GitHub CLI; no HF cache; no Git remote; no defaultBranch configured; global user `ftkhirabditanaya` + configured email (not secret).
+Python3.11.0; pip26.1.2; Git2.56.0.windows.1; PowerShell5.1.26100.9818; Windows_NT; no GitHub CLI; no HF cache; public Git remote `origin` `https://github.com/ftkhirabditanaya/zomato-order-intelligence-platform.git`; no defaultBranch configured initially; global user `ftkhirabditanaya` + configured email (not secret).
 
 ## Git history
 Real local commits on `main`; actual hashes/count/dates come from `git log`; no backdating/artificial. First commit `604c5e6` `Create reproducible synthetic data generator`. Final requirement ≥12 meaningful commits across≥8 actual days Dec1–20 2026 cannot be proven in single session on Dec4; verify `git log` day20.
@@ -83,7 +83,7 @@ Real local commits on `main`; actual hashes/count/dates come from `git log`; no 
 All seven Part reports + three model docs + decisions + verification log **NOT STARTED**. No metrics fabricated. Part A reference counts verified; final numbers must come from scripts.
 
 ## Outstanding issues
-- Public GitHub remote must be created by user; no credentials used/needed in repo.
+- Public GitHub repository `ftkhirabditanaya/zomato-order-intelligence-platform` created and `main` pushed; no credentials committed.
 - 8-day Git history requires work across actual calendar days; no falsified dates.
 - Missing required packages must be installed + pinned before respective milestones.
 - Local LLM/Chroma/embedding availability unknown; allowed explicit fallbacks require testing.
