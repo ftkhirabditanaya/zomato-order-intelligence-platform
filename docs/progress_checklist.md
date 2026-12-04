@@ -13,7 +13,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 | Python/Git/terminal/package inspection | VERIFIED |
 | Phased roadmap | VERIFIED |
 | Part A Task1 repository+unchanged generator+outputs | VERIFIED + committed `604c5e6` |
-| Part A Tasks2–8 cleaning/audit | NOT STARTED |
+| Part A Task2 ordered cleaning + Task3 assertions | Task2 VERIFIED; Task3 TESTED, full clean-checkout Part A script pending |
 | Part B Stage1 ETA | NOT STARTED |
 | Part B Stage2 cancellation | NOT STARTED |
 | Part B Stage3 PyTorch | NOT STARTED |
@@ -25,14 +25,14 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 
 ## Part A
 - Task1 create repo required layout + unchanged generator + eight outputs + README data dictionary: **VERIFIED**; commit `604c5e6`.
-- Task2 `clean_orders` four ordered steps + missing log: **NOT STARTED**.
-- Task3 assertions + cleaned count: **NOT STARTED**.
+- Task2 `clean_orders` four ordered steps + missing log: **VERIFIED**; reference counts 12400→12000→12000→12000→11960; missing 1245→1200→1440→1440→1437.
+- Task3 assertions + cleaned count: **TESTED**; `assert_clean_orders` called; cleaned count 11960; full clean-checkout Part A script acceptance pending.
 - Task4 80/20 seed42 stratified + outliers + imputation: **NOT STARTED**.
 - Task5 merged + pandas + NumPy: **NOT STARTED**.
 - Task6 EDA: **NOT STARTED**.
 - Task7 four hypothesis tests: **NOT STARTED**.
-- `scripts/partA_clean_and_audit.py`: **NOT STARTED**; `src/cleaning.py`: **NOT STARTED**.
-- `reports/partA_data_audit.md`: **NOT STARTED**.
+- `scripts/partA_clean_and_audit.py`: **NOT STARTED**; `src/cleaning.py`: **VERIFIED**.
+- `reports/partA_data_audit.md`: **IN PROGRESS**; cleaning-step table verified; full audit pending Tasks4–8.
 
 ## Part B
 - Stage1 tasks1–8 + `src/features.py` + `scripts/partB_eta*` + experiment log + model + report: **NOT STARTED**.

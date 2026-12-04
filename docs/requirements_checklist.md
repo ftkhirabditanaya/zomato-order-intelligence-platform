@@ -84,10 +84,10 @@ Load raw `pd.read_csv("data/orders.csv", keep_default_na=False, na_values=[""])`
 
 | Step | Requirement | Status |
 |---|---|---|
-| cleaning1 | remove exact duplicate rows keeping first; reference raw12400→12000; missing raw1245→1200 | NOT STARTED |
-| cleaning2 | standardise strings strip whitespace; city title; Bangalore→Bengaluru; weather text `NA`→true missing; missing rises +240;12000→12000; missing1440 | NOT STARTED |
-| cleaning3 | `order_value_inr` text incl `INR 1,240`→float; parse each order_ts explicit `%Y-%m-%d %H:%M` and `%d/%m/%Y %H:%M` separately, no `format=mixed`, no dayfirst whole-column; order_value/items not altered; missing1440;12000→12000 | NOT STARTED |
-| cleaning4 | remove `items==0`; remove negative `distance_km`; missing numeric not removed; extreme baskets intact; reference11960; missing1437; exactly40 removed | NOT STARTED |
+| cleaning1 | remove exact duplicate rows keeping first; reference raw12400→12000; missing raw1245→1200 | VERIFIED |
+| cleaning2 | standardise strings strip whitespace; city title; Bangalore→Bengaluru; weather text `NA`→true missing; missing rises +240;12000→12000; missing1440 | VERIFIED |
+| cleaning3 | `order_value_inr` text incl `INR 1,240`→float; parse each order_ts explicit `%Y-%m-%d %H:%M` and `%d/%m/%Y %H:%M` separately, no `format=mixed`, no dayfirst whole-column; order_value/items not altered; missing1440;12000→12000 | VERIFIED |
+| cleaning4 | remove `items==0`; remove negative `distance_km`; missing numeric not removed; extreme baskets intact; reference11960; missing1437; exactly40 removed | VERIFIED |
 
 ### A3 assertions plain assert fail loudly
 No duplicate rows; exactly 5 cities Bengaluru/Mumbai/Delhi/Hyderabad/Pune; items≥1; distance positive wherever present; every order_ts parsed + 2026-01-01 00:00≤ts≤2026-04-30 23:59 inclusive; order_value numeric; cleaned row count11960 reference; run clean checkout; print cleaned count.
