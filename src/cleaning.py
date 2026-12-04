@@ -233,6 +233,63 @@ def clean_orders(df: pd.DataFrame) -> pd.DataFrame:
     return step4
 
 
+def flag_outliers(train: pd.DataFrame, test: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Add order-value IQR outlier flag; fences learned from training only.
+
+    Q1/Q3 use order_value_inr on `train`. Flag order_value_inr < Q1-1.5*IQR
+    or > Q3+1.5*IQR. Keep flagged rows; do not remove or cap.
+    """
+    train_out = train.copy(deep=True)
+    test_out = test.copy(deep=True)
+    q1 = float(train_out["order_value_inr"].quantile(0.25))
+    q3 = float(train_out["order_value_inr"].quantile(0.75))
+    iqr = q3 - q1
+    lower = q1 - 1.5 * iqr
+    upper = q3 + 1.5 * iqr
+    for frame in (train_out, test_out):
+        frame["is_value_outlier"] = (
+            (frame["order_value_inr"] < lower) | (frame["order_value_inr"] > upper)
+        ).astype(int)
+    print(
+        "outlier fences train-only:",
+        {"q1": q1, "q3": q3, "iqr": iqr, "lower": lower, "upper": upper},
+    )
+    print(
+        "is_value_outlier counts:",
+        {"train": int(train_out["is_value_outlier"].sum()), "test": int(test_out["is_value_outlier"].sum())},
+    )
+    return train_out, test_out
+
+
+def impute_train_test(train: pd.DataFrame, test: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Impute numeric medians + weather mode learned from training only.
+
+    Returns train/test copies with zero missing values. Does not remove rows.
+    `order_ts`, strings other than weather, IDs are not imputed because they are
+    not missing in this dataset; numeric NaNs are filled with train medians.
+    """
+    train_out = train.copy(deep=True)
+    test_out = test.copy(deep=True)
+    numeric_cols = [c for c in train_out.columns if pd.api.types.is_numeric_dtype(train_out[c])]
+    medians = train_out[numeric_cols].median(numeric_only=True)
+    train_out[numeric_cols] = train_out[numeric_cols].fillna(medians)
+    present_test_numeric = [c for c in numeric_cols if c in test_out.columns]
+    test_out[present_test_numeric] = test_out[present_test_numeric].fillna(medians.loc[present_test_numeric])
+
+    weather_mode = train_out["weather"].dropna().mode()
+    if weather_mode.empty:
+        raise ValueError("Cannot impute weather: training weather has no observed mode")
+    weather_fill = str(weather_mode.iloc[0])
+    train_out["weather"] = train_out["weather"].fillna(weather_fill)
+    test_out["weather"] = test_out["weather"].fillna(weather_fill)
+
+    assert not train_out.isna().any().any(), "Missing values remain in imputed training set"
+    assert not test_out.isna().any().any(), "Missing values remain in imputed test set"
+    print("weather mode train-only:", weather_fill)
+    print("numeric medians train-only:", medians.to_dict())
+    return train_out, test_out
+
+
 def cleaning_step_log() -> pd.DataFrame:
     """Return a DataFrame view of the last generated cleaning-step table, if present."""
     if not REPORT_PATH.exists():

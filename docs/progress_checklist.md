@@ -13,7 +13,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 | Python/Git/terminal/package inspection | VERIFIED |
 | Phased roadmap | VERIFIED |
 | Part A Task1 repository+unchanged generator+outputs | VERIFIED + committed `604c5e6` |
-| Part A Task2 ordered cleaning + Task3 assertions | Task2 VERIFIED; Task3 TESTED, full clean-checkout Part A script pending |
+| Part A complete Tasks2–8 + `scripts/partA_clean_and_audit.py` | VERIFIED |
 | Part B Stage1 ETA | NOT STARTED |
 | Part B Stage2 cancellation | NOT STARTED |
 | Part B Stage3 PyTorch | NOT STARTED |
@@ -26,13 +26,13 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 ## Part A
 - Task1 create repo required layout + unchanged generator + eight outputs + README data dictionary: **VERIFIED**; commit `604c5e6`.
 - Task2 `clean_orders` four ordered steps + missing log: **VERIFIED**; reference counts 12400→12000→12000→12000→11960; missing 1245→1200→1440→1440→1437.
-- Task3 assertions + cleaned count: **TESTED**; `assert_clean_orders` called; cleaned count 11960; full clean-checkout Part A script acceptance pending.
-- Task4 80/20 seed42 stratified + outliers + imputation: **NOT STARTED**.
-- Task5 merged + pandas + NumPy: **NOT STARTED**.
-- Task6 EDA: **NOT STARTED**.
-- Task7 four hypothesis tests: **NOT STARTED**.
-- `scripts/partA_clean_and_audit.py`: **NOT STARTED**; `src/cleaning.py`: **VERIFIED**.
-- `reports/partA_data_audit.md`: **IN PROGRESS**; cleaning-step table verified; full audit pending Tasks4–8.
+- Task3 assertions + cleaned count: **VERIFIED**; `assert_clean_orders` called; cleaned count 11960; full clean-checkout Part A script acceptance verified.
+- Task4 80/20 seed42 stratified + outliers + imputation: **VERIFIED**; train9568/test2392; train outliers124/test30; zero missing after; train-only.
+- Task5 merged + pandas + NumPy: **VERIFIED**; named indicators no left_only; max diff1.42108547152e-14.
+- Task6 EDA: **VERIFIED**; skewness/log; top3 correlations; four-dimension quality table.
+- Task7 four hypothesis tests: **VERIFIED**; H0/H1/statistic/p/alpha/decision + business; Shapiro/Mann-Whitney; Kruskal-Wallis; chi-square observed+expected; 95% CI + TypeI/II.
+- `scripts/partA_clean_and_audit.py`: **VERIFIED**; `src/cleaning.py`: **VERIFIED**.
+- `reports/partA_data_audit.md`: **VERIFIED**; objective/method/implementation/metrics/tables/interpretation/business/limitations/conclusion; actual outputs.
 
 ## Part B
 - Stage1 tasks1–8 + `src/features.py` + `scripts/partB_eta*` + experiment log + model + report: **NOT STARTED**.
@@ -57,6 +57,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 - `.gitignore`
 - `data/generate_data.py`
 - generated `data/{restaurants.csv,customers.csv,orders.csv,anomaly_truth.csv,interactions.csv,tickets.csv,help_center.json,golden_set.json}`
+- Part A `data/{train.csv,test.csv,train_imputed.csv,test_imputed.csv}`
 - `README.md`
 - `requirements.txt`
 - `docs/requirements_checklist.md`

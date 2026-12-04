@@ -1,6 +1,6 @@
 # Zomato Order Intelligence Platform
 
-A reproducible synthetic-data and machine-learning project for delivery-time prediction, cancellation-risk detection, customer intelligence, and retrieval-augmented customer support. The PDF brief is authoritative; this repository uses no real Zomato data, no paid APIs, no secrets, and no notebooks. Current milestone: **Part A Task 1**.
+A reproducible synthetic-data and machine-learning project for delivery-time prediction, cancellation-risk detection, customer intelligence, and retrieval-augmented customer support. The PDF brief is authoritative; this repository uses no real Zomato data, no paid APIs, no secrets, and no notebooks. Current milestone: **Part A complete**.
 
 ## Part A reproduction
 
@@ -19,7 +19,22 @@ cancel rate (clean): 0.0653 | restaurants 240 | customers 1800
 interactions: 19694 sparsity: 0.9179 | tickets 600 | docs 18 | golden 16
 ```
 
-Full Part B–E reproduction will be documented in order after those milestones are implemented and verified. All project scripts will run from repository root with `PYTHONPATH=.` so `import src`, `import app`, `import guardrails`, and `import mlops` resolve. Random seeds for project scripts are `42`; only the supplied generator uses `2026`.
+Run full Part A from repository root:
+
+```powershell
+$env:PYTHONPATH='.'
+python scripts/partA_clean_and_audit.py
+```
+
+Expected printed ending:
+
+```text
+cleaned row count: 11960
+Part A VERIFIED
+train rows 9568 test rows 2392
+```
+
+Part A outputs `data/train.csv`, `data/test.csv`, `data/train_imputed.csv`, `data/test_imputed.csv`, and `reports/partA_data_audit.md`. `src/cleaning.py` provides `clean_orders`, `assert_clean_orders`, `flag_outliers`, and `impute_train_test`; train-only statistics; no plots. Full Part B–E reproduction will be documented in order after those milestones are implemented and verified. All project scripts will run from repository root with `PYTHONPATH=.` so `import src`, `import app`, `import guardrails`, and `import mlops` resolve. Random seeds for project scripts are `42`; only the supplied generator uses `2026`.
 
 ## Data dictionary
 
@@ -54,7 +69,7 @@ Full Part B–E reproduction will be documented in order after those milestones 
 - **`help_center.json`**: list of 18 `{"doc_id", "text"}` synthetic policy documents.
 - **`golden_set.json`**: list of 16 `{"question", "expected_doc_id"}` retrieval evaluation items.
 
-Part A generated outputs (when created) are `data/train.csv`, `data/test.csv`, `data/train_imputed.csv`, `data/test_imputed.csv`; train/test retain missing values, imputed files do not. `data/oos_questions.json` is Part D out-of-scope evaluation data written by the project, not by the supplied generator.
+Part A generated outputs are `data/train.csv`, `data/test.csv`, `data/train_imputed.csv`, `data/test_imputed.csv`; train/test retain missing values, imputed files do not. `data/oos_questions.json` is Part D out-of-scope evaluation data written by the project, not by the supplied generator.
 
 ## Repository layout
 
