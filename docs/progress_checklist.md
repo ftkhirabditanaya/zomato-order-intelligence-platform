@@ -14,7 +14,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 | Phased roadmap | VERIFIED |
 | Part A Task1 repository+unchanged generator+outputs | VERIFIED + committed `604c5e6` |
 | Part A complete Tasks2–8 + `scripts/partA_clean_and_audit.py` | VERIFIED |
-| Part B Stage1 ETA | NOT STARTED |
+| Part B Stage1 ETA Milestone1 feature engineering + leakage | VERIFIED; Milestones 2–8 pending |
 | Part B Stage2 cancellation | NOT STARTED |
 | Part B Stage3 PyTorch | NOT STARTED |
 | Part C customer intelligence | NOT STARTED |
@@ -32,10 +32,12 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 - Task6 EDA: **VERIFIED**; skewness/log; top3 correlations; four-dimension quality table.
 - Task7 four hypothesis tests: **VERIFIED**; H0/H1/statistic/p/alpha/decision + business; Shapiro/Mann-Whitney; Kruskal-Wallis; chi-square observed+expected; 95% CI + TypeI/II.
 - `scripts/partA_clean_and_audit.py`: **VERIFIED**; `src/cleaning.py`: **VERIFIED**.
+- Milestone1 created `src/features.py`, `tests/test_features.py`, `reports/partB_eta_model.md`.
 - `reports/partA_data_audit.md`: **VERIFIED**; objective/method/implementation/metrics/tables/interpretation/business/limitations/conclusion; actual outputs.
+- `reports/partB_eta_model.md`: Milestone1 **VERIFIED**; later model results pending; no fabricated metrics.
 
 ## Part B
-- Stage1 tasks1–8 + `src/features.py` + `scripts/partB_eta*` + experiment log + model + report: **NOT STARTED**.
+- Stage1 Milestone1 `src/features.py::build_features` + `tests/test_features.py` + `reports/partB_eta_model.md`: **VERIFIED**; 14 passed; no training/model/test evaluation. Stage1 tasks1–8 + `scripts/partB_eta_regression.py` + `experiment_log.csv` + `models/eta_pipeline.joblib`: Milestones2–8 **NOT STARTED**.
 - Stage2 tasks9–16 + imblearn + XGBoost + SHAP + threshold + model + report: **NOT STARTED**.
 - Stage3 tasks17–21 + `CancelMLP` + checkpoint + report: **NOT STARTED**.
 
@@ -71,6 +73,9 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 | missing `imbalanced-learn,xgboost,shap,chromadb,rank_bm25,nltk,pypdf` | not installed current env | require before next milestones; own BM25 allowed; pypdf not project need | OUTSTANDING env |
 | no `gh` | GitHub CLI unavailable | used existing Git credential manager for GitHub API + `git push`; no token printed/stored | RESOLVED |
 | my verification one-liner `ValueError Buffer wrong number dimensions` | verification command misuse; generator ok | simpler checks | RESOLVED |
+| Milestone1 first smoke `AttributeError 'str' object has no attribute any` | removed day-first mask while simplifying parser | restored `day_first_mask`; rerun | RESOLVED |
+| Milestone1 `ValueError cannot convert NA to integer` | nullable pd.NA weather `.eq('rain').astype(int)` | `.fillna(False)` before int; missing not rain | RESOLVED |
+| Milestone1 incorrect restaurant test expectation | assumed restaurant1 South Indian; actual Desserts | corrected test to actual source; rerun 14 passed | RESOLVED |
 | no Git repo initially | empty working directory | `git init -b main` | IN PROGRESS |
 
 ## Environment

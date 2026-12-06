@@ -33,10 +33,10 @@ Required root files: `README.md`, `requirements.txt`, `Dockerfile`, `.dockerigno
 | `data/orders.csv`, `restaurants.csv`, `customers.csv`, `anomaly_truth.csv`, `interactions.csv`, `tickets.csv`, `help_center.json`, `golden_set.json` | TESTED for generated 8 |
 | `data/train.csv`, `data/test.csv`, `data/train_imputed.csv`, `data/test_imputed.csv` | NOT STARTED |
 | `data/oos_questions.json` 8 questions; ≥3 near-domain + ≥3 far-domain | NOT STARTED |
-| `src/cleaning.py`, `src/features.py`, other importable modules; all scripts read/write repo-relative paths; seeds 42 (generator 2026) | NOT STARTED |
+| `src/cleaning.py`, `src/features.py`, other importable modules; all scripts read/write repo-relative paths; seeds 42 (generator 2026) | `src/features.py` Milestone1 VERIFIED; Stage1 rest NOT STARTED |
 | `scripts/` ≥1 runnable per Part; `partA_*.py`, `partB_eta*`, `partB_cancel*`, `partB_neural*`, `partC_*`, `partD_*`, `partD_build_index.py`, `partE_*`; reference `scripts/partA_clean_and_audit.py` accepted any `partA_*.py` | NOT STARTED |
 | `reports/partA_data_audit.md` | NOT STARTED |
-| `reports/partB_eta_model.md` | NOT STARTED |
+| `reports/partB_eta_model.md` | Milestone1 VERIFIED; later model results NOT STARTED |
 | `reports/partB_cancel_risk.md` | NOT STARTED |
 | `reports/partB_neural_challenger.md` | NOT STARTED |
 | `reports/partC_customer_intelligence.md` | NOT STARTED |
@@ -134,14 +134,15 @@ No test set use for model selection, tuning, early stopping, feature selection, 
 
 ### B Stage1 ETA tasks1–8 (18)
 1 **framing**: target `delivery_time_min`; regression; RMSE minutes; baseline train-mean every order; baseline test RMSE reporting not choice; final reduce test RMSE≥30% vs baseline; success from FINAL experiment row; baseline+RF test reporting not log.
-2 **`src/features.py build_features(df,freq_counts)`**:
+2 **`src/features.py build_features(df,freq_counts)` Milestone1 VERIFIED; full pipeline NOT STARTED**:
    a join `restaurants.csv`
-   b `order_ts` hour + peak19–21 inclusive
-   c cyclical sin/cos hour
-   d restaurant frequency encode ID via `freq_counts` `{restaurant_id:training count}` computed once full train no target; absent0; serialized kwarg
-   e ≥1 interaction (e.g. distance×rain) +≥1 binned
+   b `order_ts` hour + `hour`, `is_peak_hour` peak19–21 inclusive
+   c cyclical `hour_sin`,`hour_cos` sin/cos `2π hour/24`
+   d restaurant frequency `restaurant_frequency` via `freq_counts` `{restaurant_id:training count}` computed once full train no target; absent0; external supplied; no recompute
+   e `distance_rain_interaction=distance_km*1[weather=="rain"]` + `distance_bin` short≤3/medium3–7/long>7/missing; explicit `distance_missing`; no silent missing
+   **Milestone1 output preserves rows/index; no mutation; unknown restaurant safe; `order_value_inr` numeric; no target; no leakage.**
    first step every saved pipeline `FunctionTransformer(build_features,kw_args={"freq_counts":freq_counts})`; no recompute new data; ColumnTransformer after; imputation; numeric scaling; onehot unknown ignore; fitted train; linear OneHotEncoder(drop="first",handle_unknown="ignore") to avoid rank deficiency; tree may full; linear dense X + intercept `np.linalg.matrix_rank(np.column_stack([np.ones(len(X)),X]))`, print rank+`X.shape[1]+1`, full rank; X`.toarray()`.
-   leakage register every `orders.csv` column excluded reason incl order_id,cancelled,refund_issued,target; `prep_time_min`,`rider_load` explicit availability known-at-estimate decision keep/exclude reason; serving PartE follows.
+   leakage register every `orders.csv` column excluded reason incl order_id,cancelled,refund_issued,target; raw order_ts replaced; customer_id excluded identifier; is_value_outlier excluded; `prep_time_min`,`rider_load` **KEEP available order-time** with missing inside pipeline; serving PartE follows. `tests/test_features.py` 14 passed; `reports/partB_eta_model.md`.
 3 **linear + KNN**: LinearRegression + KNeighborsRegressor scaled; k odd3..31;5fold shuffle seed42 training; table meanCV RMSE per k; linear top3 abs coefficients + minutes meaning; onehot difference from named baseline.
 4 **regularization**: Ridge/Lasso/ElasticNet; penalty log grid≥8; chosen strengths; Lasso exactly-zero count+features; zeroed dummy no-difference baseline; why Lasso sparsity Ridge cannot.
 5 **trees**: one ETA validation split once `train_test_split(train,test_size=.2,random_state=42)` no stratification; reused all; RandomForest OOB on80 report OOB R² vs20 val R² + optional testR²; XGBoost early stopping same val report best_iteration; no early_stopping_rounds inside cross_validate/GridSearch/RandomizedSearch; RF top5 impurity + permutation + why disagree.
