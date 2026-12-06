@@ -14,6 +14,11 @@ from typing import Dict, Mapping
 
 import numpy as np
 import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RESTAURANTS_PATH = PROJECT_ROOT / "data" / "restaurants.csv"
@@ -60,9 +65,10 @@ def _numeric_text(series: pd.Series) -> pd.Series:
 
 
 def _clean_category(series: pd.Series) -> pd.Series:
-    """Trim categorical strings; preserve missing rather than inventing a category."""
+    """Trim categorical strings; preserve missing as np.nan for scikit-learn."""
     out = series.astype("string").str.strip()
-    return out.replace({"": pd.NA, "NA": pd.NA, "na": pd.NA, "<NA>": pd.NA})
+    out = out.replace({"": pd.NA, "NA": pd.NA, "na": pd.NA, "<NA>": pd.NA})
+    return out.astype(object).where(out.notna(), np.nan)
 
 
 def _normalise_restaurant_id(series: pd.Series) -> pd.Series:
@@ -202,3 +208,77 @@ def build_features(df: pd.DataFrame, freq_counts: Mapping[int, int] | Dict[int, 
     assert len(merged) == original_len, "feature engineering changed row count"
     merged.index = original_index
     return merged
+
+
+# ------------------------- Milestone 2 reusable preprocessing -------------------------
+ETA_TARGET = "delivery_time_min"
+ETA_VALIDATION_RANDOM_STATE = 42
+
+
+def split_xy(df: pd.DataFrame, target: str = ETA_TARGET) -> tuple[pd.DataFrame, pd.Series]:
+    """Return raw X + numeric target; never leak target/outcome/identifier columns."""
+    if target not in df.columns:
+        raise ValueError(f"target column {target!r} is required")
+    drop = set(LEAKAGE_COLUMNS) | set(EXCLUDED_FROM_MODEL) | {target, "order_id", "cancelled", "refund_issued"}
+    # order_ts is not a final feature, but raw order_ts is required input for build_features hour derivation.
+    X = df.drop(columns=[c for c in drop if c in df.columns and c != "order_ts"], errors="ignore").copy()
+    y = pd.to_numeric(df[target], errors="raise").astype(float)
+    assert not X.columns.intersection(drop - {"order_ts"}).any(), "leakage/target column remained in X"
+    return X, y
+
+
+def make_eta_validation_split(train: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Define ETA validation split once: 80/20 random seed42 no stratification; test untouched."""
+    if ETA_TARGET not in train.columns:
+        raise ValueError("delivery_time_min target required")
+    return train_test_split(train, test_size=0.2, train_size=0.8, random_state=ETA_VALIDATION_RANDOM_STATE, shuffle=True)
+
+
+def build_preprocessor(
+    numeric_features: list[str],
+    categorical_features: list[str],
+    *,
+    drop_first: bool = True,
+    sparse_output: bool = True,
+) -> ColumnTransformer:
+    """Reusable ColumnTransformer; fitted only inside pipeline on training partition.
+
+    Numeric: median imputation + StandardScaler. Categorical: most-frequent + OHE
+    unknown ignore; linear drop='first', tree drop=None. No test stats.
+    """
+    numeric_pipe = Pipeline([("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())])
+    categorical_pipe = Pipeline(
+        [
+            ("imputer", SimpleImputer(strategy="most_frequent")),
+            ("onehot", OneHotEncoder(drop="first" if drop_first else None, handle_unknown="ignore", sparse_output=sparse_output)),
+        ]
+    )
+    return ColumnTransformer(
+        transformers=[("numeric", numeric_pipe, numeric_features), ("categorical", categorical_pipe, categorical_features)],
+        remainder="drop",
+        sparse_threshold=0.3 if sparse_output else 0.0,
+    )
+
+
+def infer_feature_types(df_raw: pd.DataFrame, freq_counts: Mapping[int, int] | Dict[int, int]) -> tuple[list[str], list[str]]:
+    """Infer numeric/categorical output after `build_features`, no target; explicit no silent drop."""
+    X, _ = split_xy(df_raw.assign(delivery_time_min=df_raw.get("delivery_time_min", 0.0)))
+    engineered = build_features(X, freq_counts)
+    numeric = [c for c in engineered.columns if pd.api.types.is_numeric_dtype(engineered[c])]
+    categorical = [c for c in engineered.columns if c not in numeric]
+    return numeric, categorical
+
+
+def make_eta_pipeline(
+    model: object,
+    freq_counts: Mapping[int, int] | Dict[int, int],
+    numeric_features: list[str],
+    categorical_features: list[str],
+    *,
+    drop_first: bool = True,
+    sparse_output: bool = True,
+) -> Pipeline:
+    """Full raw-row pipeline: build_features FIRST + ColumnTransformer + estimator."""
+    feature_engineering = FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})
+    preprocessor = build_preprocessor(numeric_features, categorical_features, drop_first=drop_first, sparse_output=sparse_output)
+    return Pipeline([("features", feature_engineering), ("preprocessor", preprocessor), ("model", model)])

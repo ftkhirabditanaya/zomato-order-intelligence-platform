@@ -74,6 +74,78 @@ Every `orders.csv` column examined. **Removed from output model feature set** wh
 
 Milestone 1 does **not** fit imputation/scaling/OHE. No training statistic is learned. No `train_imputed/test_imputed`. No `cancelled` target used. No test set used. `distance_missing` is feature not replacement; missing numeric remains NaN; no `np.nan_to_num` silent. Milestone 2 pending reusable `ColumnTransformer`, inside CV.
 
+## Milestone 2 — reusable preprocessing + baseline + Linear Regression + KNN
+
+**Scope.** No Ridge/Lasso/ElasticNet, no full-rank Milestone3, no trees/XGBoost, no tuning/log/final artifact. Original `data/train.csv`, not `train_imputed`, used; no Part A modifications. **No model test-set evaluation**; baseline test RMSE is reporting-only and never used for selection. `data/test.csv` remains untouched for model evaluation.
+
+### Reusable preprocessing
+
+`src/features.py` adds `split_xy`, `make_eta_validation_split`, `build_preprocessor`, `infer_feature_types`, `make_eta_pipeline`.
+
+- `split_xy`: target `delivery_time_min` removed; required leakage + `customer_id` + `is_value_outlier` removed; raw `order_ts` retained **as input only** for `build_features`, removed output; no target stats.
+- `FunctionTransformer(build_features,...` first; `ColumnTransformer` second; estimator third.
+- numeric `SimpleImputer(strategy="median")` + `StandardScaler`; categorical `SimpleImputer(strategy="most_frequent")` + `OneHotEncoder(handle_unknown="ignore")`; linear `drop="first"`, tree `drop=None`; `remainder="drop"`; all fitted inside training partition/pipeline; no manual test stats; no `train_imputed/test_imputed`.
+- pandas `pd.NA` normalized to `np.nan` categorical for scikit-learn; missing not silently assigned; no unknown-category error; `handle_unknown="ignore"`.
+- **ETA validation split once semantics** `train_test_split(train,test_size=.2,train_size=.8,random_state=42,shuffle=True)`, no stratification; original test not used. `freq_counts` full original train only.
+- **17 numeric + 5 categorical** engineered features. Numeric `restaurant_id`,`items`,`order_value_inr`,`distance_km`,`prep_time_min`,`rider_load`,`promo_used`,`rating`,`avg_prep_min`,`price_tier`,`restaurant_frequency`,`hour`,`is_peak_hour`,`hour_sin`,`hour_cos`,`distance_rain_interaction`,`distance_missing`; categorical `city`,`weather`,`payment_mode`,`cuisine`,`distance_bin`.
+
+### Baseline actual results
+
+`scripts/partB_eta_regression.py`; `PYTHONPATH=. python scripts/partB_eta_regression.py`. Training-set mean **53.91660744147157**. Baseline validation `eta_train` mean. Baseline test uses original test target only no model features; no selection. 5-fold `KFold(shuffle=True,random_state=42)` baseline computed per training fold.
+
+| baseline | training RMSE | validation RMSE | cross-validation RMSE | test RMSE reporting-only |
+|---|---:|---:|---:|---:|
+| mean=53.916607 | 14.617997400995575 | 14.308816494871316 | 14.619194642241855 | 14.749624085190185 |
+
+**30% target pending Milestone6; no final model evaluated here.** Baseline test not used choose.
+
+### Linear Regression actual results
+
+5fold `KFold(n_splits=5,shuffle=True,random_state=42)`, `scoring="neg_root_mean_squared_error"`, same `cv` every approach, no test. `LinearRegression()` default, `drop="first"`. `numeric__`/`categorical__`. **RMSE in minutes.**
+
+| model | training RMSE | validation RMSE | CV RMSE | CV std | CV folds |
+|---|---:|---:|---:|---:|---:|
+| LinearRegression | 4.7661487556546875 | 4.777056282849978 | 4.8061006421159735 | 0.13002621264687178 | 5 |
+
+### Top 3 coefficients by absolute magnitude
+
+| feature | coefficient | interpretation |
+|---|---:|---|
+| `categorical__weather_heavy_rain` | 14.151804983038794 | +14.1518 min vs baseline weather `clear`, holding others constant |
+| `numeric__distance_km` | 11.176654015854918 | +11.1767 min per +1 standard deviation of training-imputed `distance_km`, holding others; numeric `StandardScaler` inside pipeline |
+| `categorical__weather_rain` | 5.8755785062697745 | +5.8756 min vs baseline `clear`, holding others |
+
+One-hot coefficients are **differences vs named baseline category**, not absolute effects; baseline `clear` weather + `drop="first"`. Numeric `StandardScaler` means `numeric__*` coefficients are minutes per one standardized unit, not automatically per original physical unit; actual coefficients from fitted pipeline.
+
+### KNN regression actual results
+
+Scaled same pipeline. `KNeighborsRegressor(n_neighbors=k)`, k=3,5,7,9,11,13,15,17,19,21,23,25,27,29,31. 5fold CV; **best k=15 by mean CV RMSE=7.818549365194363**; CV only, no test; k13 validation slightly lower but CV criterion used. RMSE minutes.
+
+| k | training RMSE | validation RMSE | Mean CV RMSE |
+|---:|---:|---:|---:|
+| 3 | 5.99315646356989 | 8.41552490609023 | 8.54987533839569 |
+| 5 | 6.5644688567950205 | 7.917568074953672 | 8.10671646564711 |
+| 7 | 6.821024409240671 | 7.749710567670838 | 7.959508859941702 |
+| 9 | 6.943323664166377 | 7.696541326509953 | 7.89546328004644 |
+| 11 | 7.074075579269698 | 7.638138957892229 | 7.85377225012207 |
+| 13 | 7.15984140518411 | 7.594929676224984 | 7.819613008371607 |
+| 15 | 7.238788401460693 | 7.600976585162131 | 7.818549365194363 |
+| 17 | 7.293720292806972 | 7.638533350982752 | 7.84203532705408 |
+| 19 | 7.336413434481284 | 7.6435325153195555 | 7.873820411167962 |
+| 21 | 7.3948914494886555 | 7.6682957670712035 | 7.8865282762883115 |
+| 23 | 7.4506281823743405 | 7.687704330410677 | 7.899744364096293 |
+| 25 | 7.505349906411024 | 7.696975233495076 | 7.922354191235473 |
+| 27 | 7.537867846212849 | 7.7069620216935 | 7.936458267022552 |
+| 29 | 7.574320544630369 | 7.712421733090713 | 7.956741245424486 |
+| 31 | 7.605266656405125 | 7.729427123936352 | 7.967570207747974 |
+
+### Milestone2 verification
+
+- `$env:PYTHONPATH='.'; python scripts/partB_eta_regression.py` success; actual outputs above.
+- `python -m pytest tests/test_features.py tests/test_preprocessing.py -q`: **17 passed, 1 expected UserWarning** unknown categories encoded all zeros due `handle_unknown="ignore"`; no failure.
+- No test model evaluation; no `GridSearchCV/RandomizedSearchCV`, no regularization, no RF/XGB, no artifact, no `experiment_log`.
+- **Full-rank verification pending Milestone3.**
+
 ## Verification results (Milestone 1)
 
 Actual checks run; no fabricated model metrics.
