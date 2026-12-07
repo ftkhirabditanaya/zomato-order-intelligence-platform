@@ -87,7 +87,7 @@ Milestone 1 does **not** fit imputation/scaling/OHE. No training statistic is le
 - numeric `SimpleImputer(strategy="median")` + `StandardScaler`; categorical `SimpleImputer(strategy="most_frequent")` + `OneHotEncoder(handle_unknown="ignore")`; linear `drop="first"`, tree `drop=None`; `remainder="drop"`; all fitted inside training partition/pipeline; no manual test stats; no `train_imputed/test_imputed`.
 - pandas `pd.NA` normalized to `np.nan` categorical for scikit-learn; missing not silently assigned; no unknown-category error; `handle_unknown="ignore"`.
 - **ETA validation split once semantics** `train_test_split(train,test_size=.2,train_size=.8,random_state=42,shuffle=True)`, no stratification; original test not used. `freq_counts` full original train only.
-- **17 numeric + 5 categorical** engineered features. Numeric `restaurant_id`,`items`,`order_value_inr`,`distance_km`,`prep_time_min`,`rider_load`,`promo_used`,`rating`,`avg_prep_min`,`price_tier`,`restaurant_frequency`,`hour`,`is_peak_hour`,`hour_sin`,`hour_cos`,`distance_rain_interaction`,`distance_missing`; categorical `city`,`weather`,`payment_mode`,`cuisine`,`distance_bin`.
+- **15 numeric + 5 categorical** engineered features. Numeric `items`,`order_value_inr`,`distance_km`,`prep_time_min`,`rider_load`,`promo_used`,`rating`,`avg_prep_min`,`price_tier`,`restaurant_frequency`,`hour`,`is_peak_hour`,`hour_sin`,`hour_cos`,`distance_rain_interaction`; categorical `city`,`weather`,`payment_mode`,`cuisine`,`distance_bin`. Raw `restaurant_id` remains join/freq key + output but **not continuous model feature**; `distance_missing` remains `build_features` output but **not model feature** because `distance_bin="missing"` already encodes it.
 
 ### Baseline actual results
 
@@ -105,39 +105,106 @@ Milestone 1 does **not** fit imputation/scaling/OHE. No training statistic is le
 
 | model | training RMSE | validation RMSE | CV RMSE | CV std | CV folds |
 |---|---:|---:|---:|---:|---:|
-| LinearRegression | 4.7661487556546875 | 4.777056282849978 | 4.8061006421159735 | 0.13002621264687178 | 5 |
+| LinearRegression | 4.766785972723234 | 4.776297241510386 | 4.806547548016107 | 0.13007213556509947 | 5 |
 
 ### Top 3 coefficients by absolute magnitude
 
 | feature | coefficient | interpretation |
 |---|---:|---|
-| `categorical__weather_heavy_rain` | 14.151804983038794 | +14.1518 min vs baseline weather `clear`, holding others constant |
-| `numeric__distance_km` | 11.176654015854918 | +11.1767 min per +1 standard deviation of training-imputed `distance_km`, holding others; numeric `StandardScaler` inside pipeline |
-| `categorical__weather_rain` | 5.8755785062697745 | +5.8756 min vs baseline `clear`, holding others |
+| `categorical__weather_heavy_rain` | 14.151316414116527 | +14.1513 min vs baseline weather `clear`, holding others constant |
+| `numeric__distance_km` | 11.178369173523716 | +11.1784 min per +1 standard deviation of training-imputed `distance_km`, holding others; numeric `StandardScaler` inside pipeline |
+| `categorical__weather_rain` | 5.878121746985651 | +5.8781 min vs baseline `clear`, holding others |
 
 One-hot coefficients are **differences vs named baseline category**, not absolute effects; baseline `clear` weather + `drop="first"`. Numeric `StandardScaler` means `numeric__*` coefficients are minutes per one standardized unit, not automatically per original physical unit; actual coefficients from fitted pipeline.
 
 ### KNN regression actual results
 
-Scaled same pipeline. `KNeighborsRegressor(n_neighbors=k)`, k=3,5,7,9,11,13,15,17,19,21,23,25,27,29,31. 5fold CV; **best k=15 by mean CV RMSE=7.818549365194363**; CV only, no test; k13 validation slightly lower but CV criterion used. RMSE minutes.
+Scaled same pipeline. `KNeighborsRegressor(n_neighbors=k)`, k=3,5,7,9,11,13,15,17,19,21,23,25,27,29,31. 5fold CV; **best k=15 by mean CV RMSE=7.637848131702026**; CV only, no test; k15 validation RMSE=7.50710778332143; CV criterion used. RMSE minutes.
 
 | k | training RMSE | validation RMSE | Mean CV RMSE |
 |---:|---:|---:|---:|
-| 3 | 5.99315646356989 | 8.41552490609023 | 8.54987533839569 |
-| 5 | 6.5644688567950205 | 7.917568074953672 | 8.10671646564711 |
-| 7 | 6.821024409240671 | 7.749710567670838 | 7.959508859941702 |
-| 9 | 6.943323664166377 | 7.696541326509953 | 7.89546328004644 |
-| 11 | 7.074075579269698 | 7.638138957892229 | 7.85377225012207 |
-| 13 | 7.15984140518411 | 7.594929676224984 | 7.819613008371607 |
-| 15 | 7.238788401460693 | 7.600976585162131 | 7.818549365194363 |
-| 17 | 7.293720292806972 | 7.638533350982752 | 7.84203532705408 |
-| 19 | 7.336413434481284 | 7.6435325153195555 | 7.873820411167962 |
-| 21 | 7.3948914494886555 | 7.6682957670712035 | 7.8865282762883115 |
-| 23 | 7.4506281823743405 | 7.687704330410677 | 7.899744364096293 |
-| 25 | 7.505349906411024 | 7.696975233495076 | 7.922354191235473 |
-| 27 | 7.537867846212849 | 7.7069620216935 | 7.936458267022552 |
-| 29 | 7.574320544630369 | 7.712421733090713 | 7.956741245424486 |
-| 31 | 7.605266656405125 | 7.729427123936352 | 7.967570207747974 |
+| 3 | 5.831870559563174 | 8.259315411802355 | 8.31367418920098 |
+| 5 | 6.414378034614368 | 7.856230666966251 | 7.924784121050456 |
+| 7 | 6.651959542064886 | 7.634255413206481 | 7.760206207863684 |
+| 9 | 6.804670098413894 | 7.572058783182975 | 7.724734282132997 |
+| 11 | 6.922618276106665 | 7.52756568516809 | 7.67887034994848 |
+| 13 | 7.001026474870983 | 7.554660164135064 | 7.655913612952577 |
+| 15 | 7.069947456400422 | 7.50710778332143 | 7.637848131702026 |
+| 17 | 7.127282033936714 | 7.507911572104202 | 7.6590489092711875 |
+| 19 | 7.171912070897295 | 7.541037149654806 | 7.6800449678047045 |
+| 21 | 7.223369424403333 | 7.536091768094207 | 7.701526617804672 |
+| 23 | 7.269531303047825 | 7.552961746710506 | 7.714976392752677 |
+| 25 | 7.318131870976595 | 7.563377529179858 | 7.749881928486081 |
+| 27 | 7.359615043092907 | 7.579384677077219 | 7.777132761304467 |
+| 29 | 7.4010273461622935 | 7.622780279698281 | 7.796526278330686 |
+| 31 | 7.441890140377441 | 7.631458163250286 | 7.811848246136964 |
+
+## Milestone 3 — Regularisation + full-rank verification
+
+### Objective
+Evaluate **Ridge**, **Lasso**, **ElasticNet** against ordinary Linear Regression on identical training/validation/CV data; tune only training; choose `alpha`, `l1_ratio`; investigate convergence; verify exact rank. No test-set tuning/selection/evaluation. No Milestone4+.
+
+### Required audit + corrections
+1. **Restaurant identifier:** raw `restaurant_id` was numeric inferred in Milestone2. It is an identifier, not continuous measurement. Excluded from numeric model list. Retained `restaurant_frequency`, safe restaurant join, `cuisine`,`rating`,`avg_prep_min`,`price_tier`, `restaurant_id` output. No silent removal.
+2. **Missing distance redundancy:** `distance_missing` + `distance_bin="missing"` exactly encode same condition under `drop="first"`. Pre-correction actual check **34/35**, deficiency1; removing `restaurant_id` only still **33/34**; removing both restores. Model excludes `distance_missing`; `distance_bin=short/medium/long/missing` retains required missing + binning. `build_features` still emits `distance_missing`.
+3. **Audit passed:** `FunctionTransformer(build_features,kw_args=...)` first; `freq_counts` full original train only; imputation/scaling/OHE inside train folds; unknown ignored; no target/leakage; ETA split unchanged; LR/KNN working untouched except `infer_feature_types` corrections. **Milestone2 + Milestone3 actual outputs rerun.**
+
+### Ridge Regression
+**What/why.** L2 penalized least squares; penalize large weights without forcing exact zeros; improve generalization; regularization controlled `alpha`.
+Minimize `||y-Xw||₂² + alpha ||w||₂²`. `alpha=0` OLS; larger `alpha` shrinks; too large underfit. Ridge doesn't select zero because penalty derivative pushes smoothly toward zero but not exactly unless solver numerical underflow. Correlated predictors shrunk together. Preprocessing inside CV + `drop="first"`; `alpha` grid log spaced. Business: more stable ETA without dropping restaurant information.
+
+### Lasso Regression
+**What/why.** L1 penalty `alpha ||w||₁`; diamond shape yields sparse solutions + feature selection; `alpha=0` OLS; larger alpha shrinks/over-regularizes; correlated predictors one may be chosen at expense others. Coefficients exactly `0.0`, no rounding. Convergence `ConvergenceWarning` investigated; `max_iter=50000`, `tol=1e-5`, `selection="cyclic"`, no warning suppression; actual run **0 convergence warnings**. Preserve original physical features + required engineering; no arbitrary test selection.
+
+### ElasticNet
+**What/why.** combine L1 sparsity + L2 correlated stability. `1-l1_ratio` L2 + `l1_ratio` L1 (sklearn); `l1_ratio=.1` Ridge-like; `.9` Lasso-like; `alpha`. Tune both. Practical correlated ETA factors (weather/distance/restaurant etc.) can use mixed penalty. No test.
+
+### Hyperparameter search spaces
+| Model | Search |
+|---|---|
+| Linear Regression | no penalty `alpha`; fixed comparison |
+| Ridge | `model__alpha` `np.logspace(-3,4,8)` = 0.001,0.01,0.1,1,10,100,1000,10000 |
+| Lasso | `model__alpha` `np.logspace(-4,1,8)` actual printed values; no other hidden tuning |
+| ElasticNet | `model__alpha` `np.logspace(-4,1,8)` + `model__l1_ratio=[0.1,0.25,0.5,0.75,0.9]`; 40 configurations |
+Search `GridSearchCV`, `refit=True`, `error_score='raise'`, `n_jobs=1`; no early stopping; no test. `best_params_`, `best_score_`, `cv_results_`. `alpha` names `model__alpha`; `l1_ratio`. Scoring `neg_root_mean_squared_error`. Returned CV std equals RMSE fold std (sign reversal doesn't change std).
+
+### Cross-validation methodology
+Same `KFold(n_splits=5,shuffle=True,random_state=42)`, identical folds all models, original `train`. `freq_counts` complete original train; `eta_train/eta_val` `train_test_split(test_size=.2,random_state=42,no stratification)`. Select by **mean CV RMSE**; `CV RMSE Std`; train/validation RMSE; validation not selection hyperparameters. Baseline already Milestone2. No test.
+
+### Actual model comparison
+| Model | Best Parameters | Mean CV RMSE | CV RMSE Std | Training RMSE | Validation RMSE |
+|---|---|---:|---:|---:|---:|
+| Linear Regression | `{}` | 4.806547548016107 | 0.13007213556509947 | 4.766785972723234 | 4.776297241510386 |
+| Ridge | `alpha=1.0` | 4.806428670987026 | 0.13031359110992316 | 4.766794010411456 | 4.776110285135347 |
+| Lasso | `alpha=0.013894954943731374` | 4.801969065066998 | 0.12746064682889577 | 4.770281362520511 | 4.768687129124045 |
+| ElasticNet | `alpha=0.013894954943731374`, `l1_ratio=0.9` | 4.803130933013184 | 0.12972975356145994 | 4.7717190263330505 | 4.769532334797546 |
+
+### Lasso feature-selection results
+Total transformed coefficients **32**. **10 exactly zero**, **22 non-zero**, actual `coef == 0.0`, no artificial rounding. Zeroed dummy/numeric means no difference from baseline/shrunk contribution after all other fields held constant; one-hot zeroed dummy no difference from baseline category. Zero features:
+`numeric__items`, `numeric__restaurant_frequency`, `numeric__hour`, `categorical__city_Mumbai`, `categorical__city_Pune`, `categorical__payment_mode_cod`, `categorical__payment_mode_wallet`, `categorical__cuisine_Desserts`, `categorical__cuisine_North Indian`, `categorical__cuisine_Pizza`.
+
+### Full-rank verification (mandatory mathematical check)
+On **full original `data/train.csv`** transformed training set, `drop="first"`, numeric imputation+scaling+OHE, unknown handling irrelevant; no test. Convert sparse to dense `.toarray()`; `X`. Then `A=np.column_stack([np.ones(len(X)),X])`; `calculated_rank=np.linalg.matrix_rank(A)`; `expected=X.shape[1]+1`; `calculated_rank == expected`. Original conflict corrected minimally + regression tests.
+
+| Matrix/feature | Actual |
+|---|---:|
+| number transformed features `X.shape[1]` | 32 |
+| X dimensions | **9,568 × 32** |
+| X + intercept dimensions `A.shape` | **9,568 × 33** |
+| calculated rank | **33** |
+| expected rank `X.shape[1]+1` | **33** |
+| full rank | **true** |
+| deficiency | **0** |
+Detected source exact `distance_missing`/`distance_bin_missing`; removed `distance_missing`. `restaurant_id` removed raw identifier; no other source; no arbitrary removal. Full-rank assertion passes.
+
+### Interpretation
+**Best CV `Lasso`, but practical difference tiny.** Lasso mean CV **4.801969** vs Linear **4.806548**, Ridge **4.806429**, Elastic **4.803131**; best-overall diff vs LR **0.004578** minutes; no test inference. Ridge doesn't improve CV; Lasso sparse but val improvement small. Regularization may reduce overfit: train + val patterns; RMSE minutes, typical error not MAE; no practical claim. Training > validation/CV gap not harmful. No model appears severe underfit at best; larger grids/internal Lasso grid show worse high alpha (high-alpha grid itself recorded; convergence0); LR/KNN lower KNN separately but no Milestone4+. No test RMSE. Limitations synthetic, correlation not causation, features at order time, unknown restaurants imputed/OHE zero, correlated predictors unstable L1 choices, no target transform, RMSE emphasizes large errors, test untouched; segment reliability pending Milestone7; artifact pending Milestone8.
+
+### Milestone3 verification
+- `$env:PYTHONPATH='.'; python scripts/partB_eta_regularisation.py` success; actual outputs above.
+- `python -m pytest tests/test_regularisation.py -q`: **10 passed**.
+- `python -m compileall -q src scripts tests`: success.
+- `python -m pytest tests/ -q`: **27 passed, 1 expected warning** in 19.50s; expected unknown-category `UserWarning`, no failures.
 
 ### Milestone2 verification
 

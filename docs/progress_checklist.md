@@ -14,7 +14,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 | Phased roadmap | VERIFIED |
 | Part A Task1 repository+unchanged generator+outputs | VERIFIED + committed `604c5e6` |
 | Part A complete Tasks2–8 + `scripts/partA_clean_and_audit.py` | VERIFIED |
-| Part B Stage1 ETA Milestone1 feature engineering + leakage | VERIFIED; Milestone2 preprocessing+baseline+LR+KNN VERIFIED; Milestones3–8 pending |
+| Part B Stage1 ETA Milestones1–3 | Milestone1 VERIFIED; Milestone2 VERIFIED; Milestone3 regularisation+full-rank VERIFIED; Milestones4–8 pending |
 | Part B Stage2 cancellation | NOT STARTED |
 | Part B Stage3 PyTorch | NOT STARTED |
 | Part C customer intelligence | NOT STARTED |
@@ -37,7 +37,7 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 - `reports/partB_eta_model.md`: Milestone1 **VERIFIED**; later model results pending; no fabricated metrics.
 
 ## Part B
-- Stage1 Milestone1 `src/features.py::build_features` + `tests/test_features.py` + `reports/partB_eta_model.md`: **VERIFIED**; 14 passed. Stage1 Milestone2 reusable preprocessing + baseline + LinearRegression + KNN + `scripts/partB_eta_regression.py` + `tests/test_preprocessing.py`: **VERIFIED**; 17 passed +1 expected unknown-category warning. Stage1 Milestones3–8 + `experiment_log.csv` + `models/eta_pipeline.joblib`: **NOT STARTED**.
+- Stage1 Milestone1 `src/features.py::build_features` + `tests/test_features.py` + `reports/partB_eta_model.md`: **VERIFIED**; 14 passed. Stage1 Milestone2 reusable preprocessing + baseline + LinearRegression + KNN + `scripts/partB_eta_regression.py` + `tests/test_preprocessing.py`: **VERIFIED**; 17 passed +1 expected unknown-category warning. Stage1 Milestone3 `scripts/partB_eta_regularisation.py` + `tests/test_regularisation.py`: **VERIFIED**; Ridge/Lasso/ElasticNet; full-rank 33/33; actual report; 10 passed. Stage1 Milestones4–8 + `experiment_log.csv` + `models/eta_pipeline.joblib`: **NOT STARTED**.
 - Stage2 tasks9–16 + imblearn + XGBoost + SHAP + threshold + model + report: **NOT STARTED**.
 - Stage3 tasks17–21 + `CancelMLP` + checkpoint + report: **NOT STARTED**.
 

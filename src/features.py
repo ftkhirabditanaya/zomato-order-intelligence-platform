@@ -261,11 +261,21 @@ def build_preprocessor(
 
 
 def infer_feature_types(df_raw: pd.DataFrame, freq_counts: Mapping[int, int] | Dict[int, int]) -> tuple[list[str], list[str]]:
-    """Infer numeric/categorical output after `build_features`, no target; explicit no silent drop."""
+    """Infer numeric/categorical output after `build_features`, no target; no silent drop.
+
+    Raw `restaurant_id` is join/freq key, not continuous predictor. `distance_missing`
+    output remains for diagnostics, but model inference excludes it because
+    `distance_bin='missing'` already encodes missingness; avoids exact linear dependence.
+    """
     X, _ = split_xy(df_raw.assign(delivery_time_min=df_raw.get("delivery_time_min", 0.0)))
     engineered = build_features(X, freq_counts)
-    numeric = [c for c in engineered.columns if pd.api.types.is_numeric_dtype(engineered[c])]
-    categorical = [c for c in engineered.columns if c not in numeric]
+    excluded_model_features = {"restaurant_id", "distance_missing"}
+    numeric = [
+        c
+        for c in engineered.columns
+        if pd.api.types.is_numeric_dtype(engineered[c]) and c not in excluded_model_features
+    ]
+    categorical = [c for c in engineered.columns if c not in numeric and c not in excluded_model_features]
     return numeric, categorical
 
 
