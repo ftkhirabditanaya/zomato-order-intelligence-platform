@@ -14,9 +14,9 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 | Phased roadmap | VERIFIED |
 | Part A Task1 repository+unchanged generator+outputs | VERIFIED + committed `604c5e6` |
 | Part A complete Tasks2–8 + `scripts/partA_clean_and_audit.py` | VERIFIED |
-| Part B Stage1 ETA Milestones1–3 + M4 complete | Milestone1 VERIFIED; Milestone2 VERIFIED; Milestone3 regularisation+full-rank VERIFIED; M4 Phase1 Random Forest + Phase2 XGBoost + Phase3 seven-model comparison/docs VERIFIED; M4 complete; M5–M8 not started |
-| Part B Stage2 cancellation | NOT STARTED |
-| Part B Stage3 PyTorch | NOT STARTED |
+| Part B Stage1 ETA M1–M8 complete | M1–M3 verified; M4 verified; M5 Lasso12 + XGBoost24 + FINAL selection verified; M6 test evaluation + FINAL verified; M7 residual/segment verified; M8 `eta_pipeline` reload verified; M5–M8 complete |
+| Part B Stage2 cancellation tasks9–16 | VERIFIED; leakage; class counts; 5fold; custom SMOTE; tree/pruned; cost OOF threshold; test .5; SHAP; `cancel_pipeline` + `cancel_threshold`; `reports/partB_cancel_risk` |
+| Part B Stage3 PyTorch tasks17–21 | VERIFIED; `CancelMLP`4417; Kaiming BN order; weighted BCE Adam; DataLoader256; val stratified; scheduler early8 max60; checkpoint reload; test Stage2-vs-MLP + recommendation; `cancel_mlp`; `reports/partB_neural_challenger` |
 | Part C customer intelligence | NOT STARTED |
 | Part D support assistant | NOT STARTED |
 | Part E serving/MLOps/RAI | NOT STARTED |
@@ -37,9 +37,21 @@ Update after every significant milestone. Statuses: `NOT STARTED`, `IN PROGRESS`
 - `reports/partB_eta_model.md`: Milestone1 **VERIFIED**; later model results pending; no fabricated metrics.
 
 ## Part B
-- Stage1 Milestone1 `src/features.py::build_features` + `tests/test_features.py` + `reports/partB_eta_model.md`: **VERIFIED**; 14 passed. Stage1 Milestone2 reusable preprocessing + baseline + LinearRegression + KNN + `scripts/partB_eta_regression.py` + `tests/test_preprocessing.py`: **VERIFIED**; 17 passed +1 expected unknown-category warning. Stage1 Milestone3 `scripts/partB_eta_regularisation.py` + `tests/test_regularisation.py`: **VERIFIED**; Ridge/Lasso/ElasticNet; full-rank 33/33; actual report; 10 passed. Stage1 M4 Phase1 `scripts/partB_eta_trees.py` + `tests/test_trees.py`: **VERIFIED**; RandomForest OOB + validation + impurity + permutation; actual; 9 passed. Stage1 M4 Phase2 `scripts/partB_eta_xgboost.py` + `tests/test_xgboost_trees.py`: **VERIFIED**; XGBoost3.0.5 early stopping; actual; 10 passed. M4 Phase3 `tests/test_m4_comparison.py`: **VERIFIED**; M4 Phase3 VERIFIED + M4 complete. **M5** hyperparameter tuning + `experiment_log.csv`, **M6** final selection + test evaluation, **M7** residual/segment analysis, **M8** artifact: **NOT STARTED**. `models/eta_pipeline.joblib` **NOT STARTED**.
-- Stage2 tasks9–16 + imblearn + XGBoost + SHAP + threshold + model + report: **NOT STARTED**.
-- Stage3 tasks17–21 + `CancelMLP` + checkpoint + report: **NOT STARTED**.
+- Stage1 Milestone1 `src/features.py::build_features` + `tests/test_features.py` + `reports/partB_eta_model.md`: **VERIFIED**; 14 passed. Stage1 Milestone2 reusable preprocessing + baseline + LinearRegression + KNN + `scripts/partB_eta_regression.py` + `tests/test_preprocessing.py`: **VERIFIED**; 17 passed +1 expected unknown-category warning. Stage1 Milestone3 `scripts/partB_eta_regularisation.py` + `tests/test_regularisation.py`: **VERIFIED**; Ridge/Lasso/ElasticNet; full-rank 33/33; actual report; 10 passed. Stage1 M4 Phase1 `scripts/partB_eta_trees.py` + `tests/test_trees.py`: **VERIFIED**; RandomForest OOB + validation + impurity + permutation; actual; 9 passed. Stage1 M4 Phase2 `scripts/partB_eta_xgboost.py` + `tests/test_xgboost_trees.py`: **VERIFIED**; XGBoost3.0.5 early stopping; actual; 10 passed. M4 Phase3 `tests/test_m4_comparison.py`: **VERIFIED**; M4 Phase3 VERIFIED + M4 complete.
+- Stage1 M5 `scripts/partB_eta_m5_lasso_grid.py` + `scripts/partB_eta_m5_xgboost.py` + `experiments/experiment_log.csv`: **VERIFIED**; Lasso12 + XGBoost24 genuine; selected `Lasso alpha=.0187381742`; no test; XGBoost no early inside CV.
+- Stage1 `scripts/partB_eta_finalize.py`: M6 **VERIFIED** `FINAL` + test + refit; M7 **VERIFIED** residual + city + short/medium/long +91 + overall; M8 **VERIFIED** `models/eta_pipeline.joblib`.
+- FINAL test RMSE **4.90688178**, MAE **3.53011943**, R² **.88931647**; val4.76739416; baseline test14.7496241; improvement **66.732157%**; **30% target met**.
+- Stage1 artifact size **3445 B**; SHA256 `2032e69362fc17977aa7b701ae4372c295403191252cced4ef46ffee623de2b2`; reload +5 + unseen; no test selection.
+- `reports/partB_eta_model.md`.
+- Stage2 `scripts/partB_cancel.py` tasks9–16 **VERIFIED**. Class counts **626+8942 train /157+2235 test**; test dummy.93436 no-skill.06564; leakage AUC.997499; 5fold same `StratifiedKFold`.
+- Five **logistic_default**, **logistic_class_weight**, **smote_logistic custom in-fold SMOTE**, **RF class_weight**, **XGBoost scale_pos_weight**; `imblearn` not installed, PDF permits own; CV precision/recall/F1/PR-AUC/ROC-AUC +PRstd. **Best logistic_default CV PR-AUC=.262072**; near-tie `.008742 < .034177`.
+- Logistic test `[[2228,7],[144,13]]`,P=.65,R=.08280,F1=.14689 hand verified; class-weights; five class-vs-proba; professional.
+- **Unpruned** train1.0 test.08974; **pruned** train.20082 test.19347; `max_depth4 min_samples_leaf50`; rootGini `.12234297` assert; printed rules.
+- `models/cancel_threshold.json threshold=.13`; train OOF sweep.05–.95; FN120 FP15. **Test `.13`** cost5305.184 recall.50955 precision.25806 F1.34261 `[[2005,230],[77,80]]`; **`.5`** cost7267.977 recall.08280 precision.65 F1.14689 `[[2228,7],[144,13]]`.
+- **SHAP** XGBoost native TreeSHAP `pred_contribs`, no shap installed; top5; highest/near-median/lowest; base+sum raw margin `<1e-4`, actual `2.528657e-6`.
+- `models/cancel_pipeline.joblib` **3569 B**; `SHA256=3537650ba4922dc589fdf333ef7c703e394926ecbbdddeeec5ac23f2a0962bdc`; `models/cancel_threshold`; `reports/partB_cancel_risk`. No test selection; no FN/FP test oversampling.
+- `scripts/partB_neural.py` Stage3 tasks17–21 **VERIFIED**; `CancelMLP` input→64→BN→ReLU→32→BN→ReLU→1; He; **4,417 params** formula=actual; BCEWithLogits `pos_weight=14.277445`; Adam; DataLoader256 shuffle; five batch steps; no-grad eval; train7654 val1914 stratified seed42; `ReduceLROnPlateau`; early `patience=8`,`max=60`,`best_epoch=10`,`stopped=18`; per-epoch loss valPR lr; `models/cancel_mlp.pt`; reload logit diff0.
+- Stage2 vs CancelMLP test threshold=.13 same test: Stage2 PR-AUC.33882 recall.50955 precision.25806 cost5305.184; CancelMLP PR-AUC.30132 recall.97452 precision.07493 cost12046.405. **Recommend Stage2 logistic** simpler + interpretability + PR-AUC + cost; retain MLP challenger; **size24117 B**; `reports/partB_neural_challenger`.
 
 ## Part C
 - `scripts/partC_customer_intelligence.py` + `reports/partC_customer_intelligence.md`: **NOT STARTED**.

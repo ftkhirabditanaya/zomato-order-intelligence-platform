@@ -1,0 +1,9 @@
+{
+  "model": "logistic_default",
+  "threshold": 0.13,
+  "false_negative_cost_inr": 120.0,
+  "false_positive_cost_inr": 15.0,
+  "expected_cost_formula": "(120*FN + 15*FP)/n * 1000",
+  "threshold_selection": "minimum expected cost on training out-of-fold predictions; sweep0.05..0.95 step0.01; no test",
+  "model_version": "cancel-pipeline-m5-m16-v1"
+}

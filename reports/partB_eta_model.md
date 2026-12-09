@@ -1,8 +1,8 @@
 # Part B Stage 1 — ETA Regression
 
-## Milestone 1 only: feature engineering and leakage prevention
+## Complete Part B Stage 1 verification
 
-**Scope.** No estimator has been trained in this milestone. No test-set evaluation has been performed. No model artefact has been created. Later-model sections are explicitly **pending Milestone 2+**. Part A data and history are unchanged.
+**Scope.** All original tasks 1–8 verified on original Part A train/test split; final chosen **Lasso**; no Part C/D/E; Part A data/history unchanged. Historical milestone checks are retained as evidence, but **later completed sections supersede milestone-only scope notes**. Shared `build_features`, `split_xy`, `infer_feature_types`, `make_eta_pipeline`, `make_eta_validation_split`; seed 42; no test selection.
 
 ## Feature-engineering overview
 
@@ -72,7 +72,7 @@ Every `orders.csv` column examined. **Removed from output model feature set** wh
 
 ## Preprocessing boundary
 
-Milestone 1 does **not** fit imputation/scaling/OHE. No training statistic is learned. No `train_imputed/test_imputed`. No `cancelled` target used. No test set used. `distance_missing` is feature not replacement; missing numeric remains NaN; no `np.nan_to_num` silent. Milestone 2 pending reusable `ColumnTransformer`, inside CV.
+At feature-engineering boundary, no imputation/scaling/OHE statistics are fitted by `build_features`. `train_imputed/test_imputed` are not used; no `cancelled` target; no test leakage. `distance_missing` is diagnostic; `distance_bin="missing"` encodes missingness for model; no silent `np.nan_to_num`. Reusable `ColumnTransformer`, imputation + scaling + OHE fitted inside training pipeline/fold; Milestone2+ complete.
 
 ## Milestone 2 — reusable preprocessing + baseline + Linear Regression + KNN
 
@@ -97,7 +97,7 @@ Milestone 1 does **not** fit imputation/scaling/OHE. No training statistic is le
 |---|---:|---:|---:|---:|
 | mean=53.916607 | 14.617997400995575 | 14.308816494871316 | 14.619194642241855 | 14.749624085190185 |
 
-**30% target pending Milestone6; no final model evaluated here.** Baseline test not used choose.
+**30% target met at Milestone6:** chosen Lasso test RMSE reduction **66.732157% > 30%**; baseline test was reporting-only, not used to choose.
 
 ### Linear Regression actual results
 
@@ -198,7 +198,7 @@ On **full original `data/train.csv`** transformed training set, `drop="first"`, 
 Detected source exact `distance_missing`/`distance_bin_missing`; removed `distance_missing`. `restaurant_id` removed raw identifier; no other source; no arbitrary removal. Full-rank assertion passes.
 
 ### Interpretation
-**Best CV `Lasso`, but practical difference tiny.** Lasso mean CV **4.801969** vs Linear **4.806548**, Ridge **4.806429**, Elastic **4.803131**; best-overall diff vs LR **0.004578** minutes; no test inference. Ridge doesn't improve CV; Lasso sparse but val improvement small. Regularization may reduce overfit: train + val patterns; RMSE minutes, typical error not MAE; no practical claim. Training > validation/CV gap not harmful. No model appears severe underfit at best; larger grids/internal Lasso grid show worse high alpha (high-alpha grid itself recorded; convergence0); LR/KNN lower KNN separately but no Milestone4+. No test RMSE. Limitations synthetic, correlation not causation, features at order time, unknown restaurants imputed/OHE zero, correlated predictors unstable L1 choices, no target transform, RMSE emphasizes large errors, test untouched; segment reliability pending Milestone7; artifact pending Milestone8.
+**Milestone3 best CV `Lasso`, practical difference tiny; later M5 refinement selected by recorded training-only CV.** At Milestone3 Lasso mean CV **4.801969** vs Linear **4.806548**, Ridge **4.806429**, Elastic **4.803131**; difference vs LR **0.004578** minutes. Ridge doesn't improve CV; Lasso sparse but val improvement small. Regularization may reduce overfit; RMSE minutes, not MAE. Larger grids/internal Lasso grid show worse high alpha; convergence0. No test used Milestone3. Final M5 `alpha=.0187381742` CV4.80200566; FINAL test RMSE4.90688; M7 reliability + M8 artifact complete. Limitations synthetic, correlation not causation, order-time features, unknown restaurants imputed/OHE zero, correlated predictors unstable L1, no target transform, RMSE emphasizes large errors.
 
 ### Milestone3 verification
 - `$env:PYTHONPATH='.'; python scripts/partB_eta_regularisation.py` success; actual outputs above.
@@ -211,7 +211,7 @@ Detected source exact `distance_missing`/`distance_bin_missing`; removed `distan
 - `$env:PYTHONPATH='.'; python scripts/partB_eta_regression.py` success; actual outputs above.
 - `python -m pytest tests/test_features.py tests/test_preprocessing.py -q`: **17 passed, 1 expected UserWarning** unknown categories encoded all zeros due `handle_unknown="ignore"`; no failure.
 - No test model evaluation; no `GridSearchCV/RandomizedSearchCV`, no regularization, no RF/XGB, no artifact, no `experiment_log`.
-- **Full-rank verification pending Milestone3.**
+- **Full-rank verification complete in Milestone3:** X `9,568×32`, intercept `9,568×33`, rank33=expected33.
 
 ## Verification results (Milestone 1)
 
@@ -228,9 +228,9 @@ Synthetic `2026-01-01 18:00`, restaurant1, distance5, clear: hour18, peak0, `hou
 
 ### Later metrics
 
-Pending Milestone 2+: training/validation/CV RMSE, coefficients, KNN, regularization, full-rank, RF/XGBoost, tuning, `experiment_log.csv`, final test RMSE/MAE/R², residual/segment, artifact SHA-256/size/reload. **Not fabricated.**
+**Completed:** training/validation/CV RMSE, coefficients, KNN, regularization, full-rank, RF/XGBoost, exhaustive + randomized tuning, `experiments/experiment_log.csv`, FINAL test RMSE/MAE/R², residual/segment, `models/eta_pipeline.joblib` SHA-256/size/reload. See completed sections below; no unavailable metric invented.
 
-## Milestone 4 Phase1 — Random Forest (XGBoost not started)
+## Milestone 4 Phase1 — Random Forest (XGBoost completed in Phase2)
 
 ### Objective
 Train/evaluate **RandomForestRegressor** for `delivery_time_min`, not test; compare validation; OOB; impurity + permutation top5; reuse shared `build_features`,`split_xy`,`infer_feature_types`,`make_eta_validation_split`,`make_eta_pipeline`. No M5 tuning; no artifact; no XGBoost; no test-set evaluation.
@@ -245,7 +245,7 @@ Original `data/train.csv`, original test untouched; no `train_imputed/test_imput
 | Training RMSE | Validation RMSE | Training R² | Validation R² | Validation MAE | OOB R² |
 |---:|---:|---:|---:|---:|---:|
 | 2.1016873738035446 | 5.471917873404374 | 0.9793290484221278 | 0.8537405497199954 | 4.094243469174503 | 0.8497869389538879 |
-15 numeric +5 categorical=**32 raw transformed groups?** actual `n_transformed_features=37`. Validation predictions finite + count. Typical val MAE **4.094 min**; RMSE **5.472 min**, RMSE not average absolute. Training/val RMSE gap **3.3702**; train/val R² gap **.12559**; honest overfitting + val less accuracy. Largest val RMSE not final model choice. Historical Lasso val RMSE4.7687 lower; final selection pending M5+M6. XGBoost verified separately in M4 Phase2.
+15 numeric +5 categorical=**20 raw features**; full-OHE tree `n_transformed_features=37`. Saved linear `drop="first"` `n_transformed_features=32`. Validation predictions finite + count. Typical val MAE **4.094 min**; RMSE **5.472 min**, RMSE not average absolute. Training/val RMSE gap **3.3702**; train/val R² gap **.12559**; honest overfitting + val less accuracy. Largest val RMSE not final model choice. Historical Lasso val RMSE4.7687 lower; **M5+M6 final Lasso selection + test complete**. XGBoost verified separately in M4 Phase2 + unselected in M5.
 
 ### Impurity-based feature importance top5
 Actual `feature_importances_`, `preprocessor.get_feature_names_out`, no invented names; values sum across all features **1.0**. Impurity reduction accumulated; high-cardinality/continuous can biased; correlation shares/masks; no causation.
@@ -268,7 +268,7 @@ Actual `feature_importances_`, `preprocessor.get_feature_names_out`, no invented
 | `categorical__weather_clear` | 0.9632989397871985 | 0.03380311415548943 |
 
 ### Business interpretation
-Distance remains strongest; kitchen + restaurant prep + weather/distance categories matter. Better val predictions can help proactive ETA confirmations but don’t prove causation; RMSE/MAE reliability by segment pending M7; no final deploy choice; no test claim; unknown restaurant/category safe; synthetic data + weather/city + dispatch correlation + not-causation; actual numeric `distance_missing`, no silent; correlated features; no artifact size check yet.
+Distance remains strongest; kitchen + restaurant prep + weather/distance categories matter. Better val predictions can help proactive ETA confirmations but don't prove causation; **M7 reliability complete; final M6 test + M8 artifact complete**; unknown restaurant/category safe; synthetic data + weather/city + dispatch correlation + not-causation; no silent missing; correlated features; artifact size checked.
 
 ### Verification
 `$env:PYTHONPATH='.'; python scripts/partB_eta_trees.py` success; actual output. `python -m pytest tests/test_trees.py -q`: **9 passed**. `python -m compileall src scripts tests`: success. `python -m pytest tests/ -q`: **36 passed, 1 expected warning** in 13.64s; only existing unknown-category test `UserWarning`, encoded all zeros due `handle_unknown="ignore"`. `git diff --check`: checked. No hidden failure.
@@ -315,7 +315,7 @@ KNN historical train/val RMSE comes from k15 row; KNN validation RMSE `7.507`, b
 ## Milestone 4 Phase3 — seven-model validation comparison + complete M4 documentation
 
 ### Objective + scope
-Canonical **same ETA original `data/train.csv`, `make_eta_validation_split(train)` dev80/val20** validation-only comparison; actual verified outputs only; no retraining; no test; no final selection. Complete M4. No source changes; M5+ pending.
+Canonical **same ETA original `data/train.csv`, `make_eta_validation_split(train)` dev80/val20** validation-only comparison; actual verified outputs only; no test used in M4. Complete M4. **M5–M8 complete.**
 
 ### Metric discrepancy audit
 **Original M2** committed `0e50bb9…`, `reports/partB_eta_model.md`: LR train **4.7661487556546875**, val **4.777056282849978**, CV **4.8061006421159735**, std .130026…, train/val top etc. Original pre-M3 shared features **17 numeric +5**. **Original values not overwritten/erased in Git**.
@@ -346,13 +346,95 @@ RMSE + MAE minutes; R² explained; train-val gap `Training RMSE - Validation RMS
 5. **Ensemble improvement over linear:** RF val RMSE **not** improve over recorded linear/Lasso; XGBoost val RMSE better than LR/Ridge/ElasticNet/RF but **not** Lasso; XGBoost val MAE improves RF but no Lasso MAE. XGBoost val R² improves RF + recorded LR/Ridge/ElasticNet; no XGB val R² comparison to Lasso `not recorded`. RF both importance verified; XGBoost no feature-importance requirement; no causation.
 6. **Operational meaning:** e.g. Lasso val RMSE4.7687 doesn’t mean every ETA off exactly4.77; RMSE penalizes big errors + emphasizes; val MAE XGBoost3.579; XGBoost val RMSE4.900; typical off X minutes not test; reliability varies + unknown + correlated + synthetic; no final operational claim.
 ### Business interpretation
-Better recorded val metrics can guide which candidate later tuning should test; no test yet. Customer-facing ETA confidence + proactive confirmation needs final test + city/distance reliability. Operational costs, practical improvement vs simpler Lasso/Ridge, inference complexity, size, monitoring not assessed; no final deploy. No `M7` segment result invented.
+Validation-only M4 metrics guided candidate evaluation; **final choice was later made by M5 training-only CV, not test**. Customer-facing ETA confidence uses FINAL test + M7 city/distance reliability. Final chosen **Lasso**, test RMSE4.9069, MAE3.5301, improvement66.732%, artifact size checked. Operational monitoring + causation not claimed.
 
 ### Limitations
-Synthetic; val reused across iterative milestones + XGBoost early stopping so not pristine test; historical metrics unavailable; corrected M2 original + corrected version both retained; KNN/Lasso selection on training not val; no test; no final tuning; no causation; no `M7`; no `M8`; no artifact; no CV for XGBoost; no test-based claims. Conclusion **M4 verified comparison/docs; final selection pending M5/M6**.
+Synthetic; val reused across iterative milestones + XGBoost early stopping so not pristine test; historical metrics unavailable; corrected M2 original + corrected version retained; no causation; no test-based M4 selection. **M4 + M5 + M6 + M7 + M8 complete; FINAL test only at M6.**
 
 ### Verification
 `python -m compileall src scripts tests`; `python -m pytest tests/ -q`; `git diff --check`; `git status --short`; `tests/test_m4_comparison.py`. Final actual output: `python -m compileall src scripts tests` success; `python -m pytest tests/ -q` **56 passed, 1 expected warning** in 19.15s; sole warning pre-existing `handle_unknown="ignore"` unknown-category test, encoded all zeros. `git diff --check`, `git status --short`. No hidden failures. Earlier Phase3 test failures were reporting arithmetic/test extraction issues, corrected; verified model outputs unchanged.
+
+## M5 Phase1 — exhaustive Lasso GridSearchCV + experiment tracking
+
+### Objective + scope
+**M5 Phase1 historical checks.** Exhaustive `GridSearchCV` `Lasso` `model__alpha`; select hyperparameter by training-only **mean inner-CV RMSE**; evaluate `val_rmse` for **every candidate** on original ETA-val; preserve M1-M4; no test; no artifact in M5 Phase1. **M5 Phase2 XGBoost + M6–M8 complete.**
+
+### Method + leakage controls
+Original `data/train.csv`, original `make_eta_validation_split(train)`, `split_xy`, `X_dev/X_val`,`y_dev/y_val`, `freq_counts` full original train no target. ETA-dev **7654**, ETA-val **1914**. `freq_counts`. Shared `build_features` first + `ColumnTransformer` numeric `SimpleImputer(median)` + `StandardScaler`; categorical `SimpleImputer(most_frequent)` + `OneHotEncoder(drop="first",handle_unknown="ignore")`. **Each `KFold` fold cloned pipeline; fit on inner train only; transform inner val + score; no validation/test `.fit_transform`; no test `eval_set`.** No test data read. `Lasso(max_iter=50000,tol=1e-5,selection="cyclic",random_state=42)`. `scoring="neg_root_mean_squared_error"`; `cv=KFold(5,shuffle=True,random_state=42)`; `refit=True`; `n_jobs=1`; `error_score="raise"`. No other tuning.
+
+### Search space
+`LASSO_M5_ALPHAS=np.logspace(-4,1,12).tolist()`, **12 exhaustive** `alpha` values:
+0.0001; 0.0002848035868435802; 0.0008111308307896872; 0.002310129700083158; 0.006579332246575682; **0.01873817422860383**; 0.05336699231206307; 0.1519911082952933; 0.4328761281083057; 1.232846739442066; 3.5111917342151275; 10.0. `PARAM_GRID={"model__alpha":LASSO_M5_ALPHAS}`.
+Positive **CV RMSE mean/std** from negative-RMSE `cv_results_`, `RMSE` minutes.
+
+### `experiments/experiment_log.csv`
+Required columns `run_id,model,data_version,params_json,cv_rmse_mean,cv_rmse_std,val_rmse,test_rmse,test_mae,test_r2,notes`. **12 genuine M5 rows** `M5_LASSO_GRID_001..012`, model Lasso; `params_json={"alpha":...}`; `data_version=SHA256(data/train.csv)=6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411`; at M5 `test_rmse/test_mae/test_r2=""`. Later M5-XGB + FINAL rows make total37; no `FINAL` in this M5-Phase1 stage. Final `FINAL` test-only rule verified. `val_rmse`.
+### Actual candidate results
+| run_id | alpha | CV RMSE mean | CV RMSE std | Validation RMSE | test metrics |
+|---|---:|---:|---:|---:|---|
+| M5_LASSO_GRID_001 | 0.0001 | 4.806444007458039 | 0.13005122341059872 | 4.7762150973967925 | empty |
+| M5_LASSO_GRID_002 | 0.0002848035868435802 | 4.806255979746369 | 0.13001221424152937 | 4.776010565046336 | empty |
+| M5_LASSO_GRID_003 | 0.0008111308307896872 | 4.805719766957955 | 0.12994615503469473 | 4.775586839397255 | empty |
+| M5_LASSO_GRID_004 | 0.002310129700083158 | 4.80458317218177 | 0.12966304511623777 | 4.774580081839795 | empty |
+| M5_LASSO_GRID_005 | 0.006579332246575682 | 4.802761725089762 | 0.12894334210392747 | 4.772258692911957 | empty |
+| M5_LASSO_GRID_006 | 0.01873817422860383 | **4.802005663795324** | 0.12714431342218702 | **4.767394160403315** | empty |
+| M5_LASSO_GRID_007 | 0.05336699231206307 | 4.813366145554101 | 0.12791237806969014 | 4.7737731377215615 | empty |
+| M5_LASSO_GRID_008 | 0.1519911082952933 | 4.876931047218889 | 0.1410981955407063 | 4.839197174862626 | empty |
+| M5_LASSO_GRID_009 | 0.4328761281083057 | 5.363546172921543 | 0.15461304892206795 | 5.323934039157819 | empty |
+| M5_LASSO_GRID_010 | 1.232846739442066 | 6.717772040702636 | 0.1661799216356518 | 6.7839525637665705 | empty |
+| M5_LASSO_GRID_011 | 3.5111917342151275 | 8.812528449897334 | 0.17054453492777852 | 8.874633588470932 | empty |
+| M5_LASSO_GRID_012 | 10.0 | 13.501908410370891 | 0.20389137323635184 | 13.26882202101524 | empty |
+**CV-ranked output display isn't reselection.** Selected `best_params={'alpha':0.01873817422860383}` `best_index=5`, `best_cv_rmse_mean=4.802005663795324`, `best_cv_rmse_std=.1271443134`, `best_val_rmse_reporting_only=4.7673941604`. No test.
+### Interpretation
+Small alpha leaves Lasso near corrected M3 + previous val; selected alpha `.018738`. Original M3 `alpha=.013895`, CV `4.8019690651`, val `4.7686871291`. M5 `alpha=.018738`, CV `4.8020056638` (slightly above original CV), val `4.7673941604` (slightly lower original val), but **no test inference**. Small practical differences; no test; no causation. Simplicity Lasso perhaps still warranted in M6. Higher alpha hurts; no convergence warning. Lasso coefficient sparsity for tuned model not recomputed in M5 + not required; no test.
+
+### Verification
+`python -m compileall src scripts tests`; `python -m pytest tests/test_m5_lasso_grid.py -q`; **all M5 Phase1 checks**; `python -m pytest tests/ -q`. Focused checks test no leakage/no test; split reuse; CV config; 12 grid; fold-specific; per-candidate; best CV-only; schema; val empties; no FINAL; data hash; reproducibility conditions; append.
+Final full output: `python -m pytest tests/ -q` **64 passed, 1 expected warning** in 276.62s; `python -m compileall src scripts tests` success; `git diff --check` no whitespace error (CRLF notices only). Sole warning pre-existing `handle_unknown="ignore"` unknown-category test encoded all zeros. M5 `CONVERGENCE WARNINGS 0`; `OTHER WARNINGS forwarded 0`. No hidden failure.
+
+## M5 Phase2 — XGBoost RandomizedSearchCV
+24 actual sampled configurations `n_iter=24`, `random_state=42`, shared `KFold5 shuffle`, negative RMSE; no test. Fixed `n_estimators=300`, `objective`,`eval_metric`,`tree_method`,`n_jobs`, `random_state`. **No `early_stopping_rounds` / no `eval_set` inside `RandomizedSearchCV`.**
+Ranges `learning_rate loguniform[.01,.3]`, `max_depth randint[2,7]`, `subsample uniform[.6,1]`, `colsample_bytree uniform[.6,1]`, `min_child_weight loguniform[.5,10]`, `reg_alpha loguniform[1e-4,10]`, `reg_lambda loguniform[.1,10]`, `gamma uniform[0,1]`.
+Best sampled `M5_XGB_RANDOM_007`, `CV RMSE=4.929135858969397`, `CV std=.11647761439986365`, val reporting `4.907854538925994`. Best params `colsample_bytree=.8650089`,`gamma=.3117111`,`learning_rate=.0586413`,`max_depth=3`,`min_child_weight=2.73883`,`reg_alpha=.0001434`,`reg_lambda=4.83693`,`subsample=.7799`. Other verified Lasso M5 `CV=4.80200566`, so **XGBoost not selected by mean CV.** All24 logs retained.
+Separate verified XGBoost M4 early-stopping evidence retained, not confused with M5 `RandomizedSearchCV`.
+
+## M6 Final selection + untouched test evaluation + FINAL
+Chosen **Lasso `alpha=0.01873817422860383`**, source `M5_LASSO_GRID_006`, by minimum recorded train-only `cv_rmse_mean`, no test. No extra tune/feature selection. `CV RMSE=4.802005663795324`,`CV std=.1271443134`,`FINAL val_rmse=4.767394160403315`,`FINAL val source same ETA-dev + X_val separate val; not FINAL selection`.
+Refit `Lasso(max_iter50000,tol1e-5,selection="cyclic",random_state42,alpha=.018738...)`, shared pipeline `drop="first"`, full original `data/train.csv`, `freq_counts`, complete train.
+**FINAL test once:** `test_rmse=4.9068817819656445`, `test_mae=3.5301194258912525`, `test_r2=0.8893164715522854`, test N2392. Baseline `training-set mean` `baseline_test_rmse=14.749624085190185`, `baseline_train_mean=53.91660744`, `improvement=66.73215701210616%`; **30% reduction target met**. RMSE minutes; not test used earlier.
+**Success metric** `delivery_time_min`, regression, RMSE; test `MAE`,`R²`. **FINAL row only test metrics**; test fields empty all other36; total37.
+`FINAL` `params_json={"alpha":0.018738...}` `data_version=SHA256(data/train)=6562cc...`.
+### Business interpretation
+Typical absolute error val/test not identical; test **RMSE4.907**; RMSE penalizes large errors + not typical absolute; test MAE **3.530** means average absolute error3.53 min, test RMSE4.907; **customer ETA can claim trustworthy with segment caveats only**; final operational reliability requires monitoring.
+
+## M7 Residual + segment analysis
+`residual=actual-predicted`. test residual mean **-0.0436479590433855**, residual std **4.90771361539721**; test RMSE4.90688 + MAE3.53012 + R².88932; not residual std confusion.
+### City-wise test RMSE
+| city | order_count | RMSE |
+|---|---:|---:|
+| Bengaluru | 518 | 4.669963760110259 |
+| Delhi | 450 | 4.66356619864151 |
+| Hyderabad | 426 | 4.9182455454346306 |
+| Mumbai | 525 | 4.803953276450408 |
+| Pune | 473 | 5.457703982963932 |
+**Least reliable city Pune**; others ranked; no test selection now.
+### Distance-band test RMSE
+**Cutpoints:** short `distance_km <=3`, medium `3 < distance <=7`, long `distance_km >7`, `right=True`, `include_lowest`; missing separate `distance_missing`; no missing distance assigned ordinary; missing distance not imputed for segment evaluation; distance output still pipeline-imputed for model.
+| distance_band | order_count | RMSE | residual_std |
+|---|---:|---:|---:|
+| short | 950 | 3.588124371948225 | 3.5897651714632706 |
+| medium | 1021 | 4.186757079862858 | 4.1870880977078135 |
+| long | 330 | 5.571151301217413 | 5.572906752222203 |
+| distance missing | 91 | 13.757298263318509 | 13.829044378113672 |
+**Short<medium<long widening in short/medium/long.** `distance missing` separate; **least reliable segment `distance missing` RMSE13.757** + Pune city; `distance missing` no band.
+**Business communication:** typical estimate off X minutes not literal; bigger intervals/disclosure for long + distance missing + Pune; actual `distance missing` high error; no causal claim.
+**Limitations:** synthetic data + simple imputation + correlated features + weather/restaurant/city unseen + no real-world drift; `distance missing` + long + Pune; no test hyperparam; no causation.
+
+## M8 Final artefact
+`models/eta_pipeline.joblib`, `joblib.dump(...,compress=3)`, raw-row `build_features` first + embedded freq + preprocessing + final estimator.
+**Size** `3445` bytes `<25MB`. **SHA-256 `2032e69362fc17977aa7b701ae4372c295403191252cced4ef46ffee623de2b2`.**
+Reload `joblib.load` trusted local; `predict` five test + five complete rows + first five; match atol1e-12; output lengths; finite; maxdiff0; unseen restaurant id999999 safe. No NaN/inf. **Never load joblib/pickle from untrusted source.**
+M8 output + tests.
 
 ## Warnings / unresolved issues
 

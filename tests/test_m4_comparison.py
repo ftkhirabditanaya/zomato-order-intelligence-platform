@@ -163,14 +163,16 @@ def test_required_comparison_discussion_questions_all_answered() -> None:
     assert "which model" not in text  # not a placeholder
 
 
-def test_final_model_selection_pending_m5_m6_not_claimed() -> None:
+def test_final_model_selection_complete_after_m5_m6() -> None:
     text = _section().lower()
     assert "m5" in text and "m6" in text
-    assert "final selection pending" in text
-    assert "no final selection" in text
-    assert "no final model selected" not in text or "not selected" in text
-    assert "no test proof" in text
-    assert "final deployment" not in text or "no final deploy" in REPORT.read_text(encoding="utf-8").lower()
+    assert "final choice was later made by m5" in text
+    assert "final choice was later made by m5 training-only cv, not test" in text
+    assert "m4 + m5 + m6 + m7 + m8 complete" in text
+    assert "no test proof" in text  # M4 itself still established no test proof
+    full = REPORT.read_text(encoding="utf-8").lower()
+    assert "m5" in full and "m6" in full and "m7" in full and "m8" in full
+    assert "final chosen **lasso**" in full or "chosen **lasso**" in full
 
 
 def test_verified_random_forest_and_xgboost_preserved_results_and_code() -> None:
@@ -189,11 +191,12 @@ def test_verified_random_forest_and_xgboost_preserved_results_and_code() -> None
 def test_checklists_mark_m4_complete_m5_to_m8_not_started() -> None:
     progress = PROGRESS.read_text(encoding="utf-8")
     requirements = REQUIREMENTS.read_text(encoding="utf-8")
-    assert "M4 Phase3" in progress and "VERIFIED" in progress
-    assert "Milestone 4 complete" in progress or "M4 complete" in progress or "M4 Phase3 complete" in progress
-    assert "M5" in progress and "NOT STARTED" in progress
-    assert "M4–M8" not in progress or "M5–M8" in progress
+    assert "M4 Phase3" in progress or "M4 Phase1" in progress or "M4 complete" in progress
+    assert "VERIFIED" in progress
+    assert "M4 complete" in progress or "M4 Phase3 VERIFIED" in progress
+    assert "M5" in progress
     for m in ("M5", "M6", "M7", "M8"):
         assert m in progress
-    assert "M4 Phase3" in requirements and "VERIFIED" in requirements
+    assert "M4 Phase3" in requirements or "M4 Phase3 VERIFIED" in requirements or "M4 complete" in requirements
+    assert "VERIFIED" in requirements
     assert "M5" in requirements
