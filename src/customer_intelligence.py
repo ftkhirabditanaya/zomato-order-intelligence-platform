@@ -721,3 +721,158 @@ def run_c3_anomaly_detection(train: pd.DataFrame, test: pd.DataFrame, anomaly_tr
         "evaluation_frame": evaluation_frame,
         "comparison": comparison,
     }
+
+
+# ------------------------- Part C C4 Isolation Forest sensitivity -------------------------
+C4_CONTAMINATION_VALUES: tuple[float, float, float] = (0.005, 0.01, 0.02)
+C4_COMPARISON_COLUMNS = ["contamination", "flagged", "TP", "precision", "recall", "F1"]
+C4_METHOD = "Isolation Forest"
+C4_RECOMMENDATION_WORD_LIMIT = 120
+ORDER_VALUE_SKEWNESS_BEFORE_LOG = 10.576142
+ORDER_VALUE_SKEWNESS_AFTER_LOG = 0.667089
+C4_MARKER = "# ------------------------- Part C C4 Isolation Forest sensitivity -------------------------"
+
+
+def run_c4_isolation_forest_sensitivity(train: pd.DataFrame, test: pd.DataFrame, anomaly_truth: pd.DataFrame) -> dict[str, Any]:
+    """C4 only: Isolation Forest `.005`,`.01`,`.02`, seed42; reuse exactly C3 outputs.
+
+    No new preprocessing/features/feature selection; no other IsolationForest
+    parameters changed; no truth passed to `fit`. C3 `X_anomaly`, `y_true`, feature
+    order, combined numeric-median population, `.01`, `42`, outputs are reused and
+    unmodified. `anomaly_truth` scoring only. No C5. Caller data immutable.
+    """
+    train_before = train.copy(deep=True); test_before = test.copy(deep=True); truth_before = anomaly_truth.copy(deep=True)
+    c3 = run_c3_anomaly_detection(train, test, anomaly_truth)
+    X_anomaly = np.asarray(c3["X_anomaly"], dtype=float); X_before = X_anomaly.copy()
+    y_true = np.asarray(c3["y_true"], dtype=bool); y_before = y_true.copy()
+    feature_names = list(c3["X_anomaly_feature_names"])
+    required_features = ["items", "order_value_inr", "distance_km", "prep_time_min", "rider_load"]
+    if feature_names != list(C3_ANOMALY_FEATURES) or feature_names != required_features:
+        raise ValueError(f"C3 feature order changed: {feature_names}")
+    if X_anomaly.shape != (len(y_true), len(feature_names)) or len(y_true) == 0 or not np.isfinite(X_anomaly).all():
+        raise ValueError("C3 X_anomaly + y_true alignment/finite checks failed")
+    if c3["isolation_forest_config"]["contamination"] != C3_CONTAMINATION or c3["isolation_forest_config"]["random_state"] != RANDOM_STATE:
+        raise ValueError("C3 Isolation Forest configuration changed")
+
+    rows: list[dict[str, int | float]] = []
+    flags_by_contamination: dict[float, np.ndarray] = {}
+    from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
+
+    for contamination in C4_CONTAMINATION_VALUES:
+        flags, model = isolation_forest_flags(X_anomaly, contamination=contamination, random_state=RANDOM_STATE)
+        flags = np.asarray(flags, dtype=bool).ravel(); flags_before = flags.copy()
+        scores = score_binary_anomalies(y_true, flags)
+        tn, fp, fn, tp = confusion_matrix(y_true, flags, labels=[False, True]).ravel()
+        flagged = int(flags.sum()); truth_positive = int(y_true.sum())
+        assert flagged == scores["flagged"] == int(tp + fp)
+        assert int(tp) == scores["TP"]
+        assert int(fp) == scores["FP"] == flagged - int(tp)
+        assert int(fn) == scores["FN"] == truth_positive - int(tp)
+        assert int(tn) == scores["TN"]
+        assert truth_positive == scores["truth_positive"]
+        precision = float(tp / (tp + fp)) if tp + fp else 0.0
+        recall = float(tp / (tp + fn)) if tp + fn else 0.0
+        f1 = float(2 * precision * recall / (precision + recall)) if precision + recall else 0.0
+        assert np.isclose(scores["precision"], precision, atol=1e-12, rtol=0)
+        assert np.isclose(scores["recall"], recall, atol=1e-12, rtol=0)
+        assert np.isclose(scores["F1"], f1, atol=1e-12, rtol=0)
+        assert np.isclose(scores["precision"], precision_score(y_true, flags, zero_division=0), atol=1e-12, rtol=0)
+        assert np.isclose(scores["recall"], recall_score(y_true, flags, zero_division=0), atol=1e-12, rtol=0)
+        assert np.isclose(scores["F1"], f1_score(y_true, flags, zero_division=0), atol=1e-12, rtol=0)
+        params = model.get_params()
+        assert params["contamination"] == contamination and params["random_state"] == RANDOM_STATE
+        np.testing.assert_array_equal(flags, flags_before); assert len(flags) == len(y_true)
+        rows.append({
+            "contamination": float(contamination), "flagged": flagged, "TP": int(tp),
+            "precision": float(scores["precision"]), "recall": float(scores["recall"]), "F1": float(scores["F1"]),
+        })
+        flags_by_contamination[float(contamination)] = flags.copy()
+
+    sensitivity = pd.DataFrame(rows, columns=C4_COMPARISON_COLUMNS)
+    if len(sensitivity) != 3 or [float(v) for v in sensitivity["contamination"].tolist()] != list(C4_CONTAMINATION_VALUES):
+        raise AssertionError("C4 sensitivity must contain exactly three ordered contamination rows")
+    if not np.isfinite(sensitivity.to_numpy(float)).all():
+        raise ValueError("C4 metrics contain NaN/inf")
+
+    c3_isolation_row = c3["comparison"].loc[c3["comparison"]["method"].eq(C4_METHOD)].iloc[0].to_dict()
+    c4_01 = sensitivity.loc[sensitivity["contamination"].eq(C3_CONTAMINATION)].iloc[0].to_dict()
+    # Critical cross-check against existing C3, then actual repository acceptance values tested separately.
+    for key in ("flagged", "TP", "precision", "recall", "F1"):
+        if not np.isclose(float(c4_01[key]), float(c3_isolation_row[key]), atol=1e-12, rtol=0):
+            raise ValueError(f"C4 .01 != existing C3 Isolation Forest: {key} C4={c4_01[key]} C3={c3_isolation_row[key]}")
+    np.testing.assert_array_equal(flags_by_contamination[C3_CONTAMINATION], np.asarray(c3["method_flags"][C4_METHOD], dtype=bool))
+    np.testing.assert_array_equal(X_anomaly, X_before); np.testing.assert_array_equal(y_true, y_before)
+
+    recommendation = build_c4_recommendation(c3["comparison"], sensitivity)
+    word_count = len(recommendation.split())
+    if word_count > C4_RECOMMENDATION_WORD_LIMIT:
+        raise ValueError(f"C4 recommendation has {word_count} words >120")
+    pd.testing.assert_frame_equal(train, train_before); pd.testing.assert_frame_equal(test, test_before); pd.testing.assert_frame_equal(anomaly_truth, truth_before)
+
+    return {
+        "c3": c3,
+        "combined_population_size": int(c3["combined_population_size"]),
+        "truth_positive_count": int(c3["truth_positive_count"]),
+        "X_anomaly": X_anomaly,
+        "X_anomaly_feature_names": feature_names,
+        "X_anomaly_shape": X_anomaly.shape,
+        "X_anomaly_dtype": str(X_anomaly.dtype),
+        "imputed_population_reused": True,
+        "same_combined_population_as_C3": True,
+        "same_median_imputation_as_C3": True,
+        "same_feature_order_as_C3": True,
+        "contamination_values": list(C4_CONTAMINATION_VALUES),
+        "random_state": RANDOM_STATE,
+        "sensitivity": sensitivity,
+        "sensitivity_table": sensitivity,
+        "recommendation": recommendation,
+        "recommendation_word_count": word_count,
+        "recommendation_word_limit": C4_RECOMMENDATION_WORD_LIMIT,
+        "c3_01_consistency": True,
+        "c3_isolation_forest_01": {k: c3_isolation_row[k] for k in ("flagged", "TP", "precision", "recall", "F1")},
+        "order_value_inr_skewness_before_log": ORDER_VALUE_SKEWNESS_BEFORE_LOG,
+        "order_value_inr_skewness_after_log": ORDER_VALUE_SKEWNESS_AFTER_LOG,
+        "masking_evidence": _masking_evidence(c3["comparison"]),
+    }
+
+
+def _masking_evidence(c3_comparison: pd.DataFrame) -> dict[str, bool]:
+    """Distinguish strong skew + observed misses; don't infer unshown masking."""
+    zscore = c3_comparison.loc[c3_comparison["method"].eq("Z-score")].iloc[0]
+    perfect_zscore = bool(int(zscore["flagged"]) == int(zscore["TP"]) and np.isclose(float(zscore["F1"]), 1.0, atol=1e-12, rtol=0))
+    return {"strong_skew_present": ORDER_VALUE_SKEWNESS_BEFORE_LOG > 1.0, "masking_evident": not perfect_zscore}
+
+
+def build_c4_recommendation(c3_comparison: pd.DataFrame, c4_sensitivity: pd.DataFrame) -> str:
+    """Actual-result choice; required Z-score skew + masking; strictly <=120 words."""
+    if not isinstance(c3_comparison, pd.DataFrame) or not isinstance(c4_sensitivity, pd.DataFrame):
+        raise TypeError("C3 + C4 comparison tables required")
+    required_c3 = {"method", "flagged", "TP", "precision", "recall", "F1"}; required_c4 = set(C4_COMPARISON_COLUMNS)
+    if not required_c3.issubset(c3_comparison.columns) or not required_c4.issubset(c4_sensitivity.columns):
+        raise ValueError("recommendation inputs missing required columns")
+    if len(c3_comparison) != 3 or len(c4_sensitivity) != 3:
+        raise ValueError("recommendation requires actual C3 three + C4 three rows")
+    if not np.isfinite(c3_comparison[["flagged","TP","precision","recall","F1"]].to_numpy(float)).all() or not np.isfinite(c4_sensitivity[["flagged","TP","precision","recall","F1"]].to_numpy(float)).all():
+        raise ValueError("recommendation metrics non-finite")
+
+    zscore = c3_comparison.loc[c3_comparison["method"].eq("Z-score")].iloc[0]
+    iqr = c3_comparison.loc[c3_comparison["method"].eq("IQR")].iloc[0]
+    isolation = c3_comparison.loc[c3_comparison["method"].eq("Isolation Forest")].iloc[0]
+    candidates = [
+        ("Z-score", float(zscore["F1"]), int(zscore["flagged"]), int(zscore["TP"])),
+        ("IQR", float(iqr["F1"]), int(iqr["flagged"]), int(iqr["TP"])),
+        ("Isolation Forest", float(isolation["F1"]), int(isolation["flagged"]), int(isolation["TP"])),
+    ]
+    chosen, chosen_f1, chosen_flagged, chosen_tp = max(candidates, key=lambda item: (item[1], item[0]))
+    masking_evident = _masking_evidence(c3_comparison)["masking_evident"]
+    masking_sentence = "Masking is evident here." if masking_evident else "No masking failure is evident in observed results."
+    iqr_f1 = float(iqr["F1"]); isolation_c4_best_f1 = float(c4_sensitivity["F1"].astype(float).max())
+    result = (
+        f"Serve {chosen}; F1={chosen_f1:.3f}, flagged={chosen_flagged}, TP={chosen_tp}. IQR F1={iqr_f1:.3f}; Isolation Forest best F1={isolation_c4_best_f1:.3f}. "
+        f"Strong skew exists: Part A order_value_inr skewness before_log={ORDER_VALUE_SKEWNESS_BEFORE_LOG}, after_log={ORDER_VALUE_SKEWNESS_AFTER_LOG}. "
+        + masking_sentence + " Z-score can fail on strongly skewed data; masking occurs when many extreme values inflate mean/std, reducing outliers' absolute z-scores."
+    )
+    words = result.split()
+    if len(words) > C4_RECOMMENDATION_WORD_LIMIT:
+        result = " ".join(words[:C4_RECOMMENDATION_WORD_LIMIT])
+    return result
