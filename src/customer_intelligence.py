@@ -377,3 +377,347 @@ def run_c2_profiling(customers: pd.DataFrame, *, n_clusters: int = C2_SELECTED_K
         "cluster_centre_pca": cluster_centre_pca,
         "pca_limitations": list(PCA_LIMITATIONS),
     }
+
+
+# ------------------------- Part C C3 anomaly detection -------------------------
+C3_ANOMALY_FEATURES: tuple[str, str, str, str, str] = (
+    "items",
+    "order_value_inr",
+    "distance_km",
+    "prep_time_min",
+    "rider_load",
+)
+C3_REQUIRED_COLUMNS: tuple[str, ...] = ("order_id", *C3_ANOMALY_FEATURES)
+C3_METHOD_NAMES: tuple[str, str, str] = ("Z-score", "IQR", "Isolation Forest")
+C3_COMPARISON_COLUMNS = ["method", "flagged", "TP", "precision", "recall", "F1"]
+C3_ZSCORE_THRESHOLD = 3.0
+C3_IQR_MULTIPLIER = 1.5
+C3_CONTAMINATION = 0.01
+C3_QUANTILE_INTERPOLATION = "linear"
+C3_MARKER = "# ------------------------- Part C C3 anomaly detection -------------------------"
+
+
+def score_binary_anomalies(y_true: np.ndarray, flagged: np.ndarray) -> dict[str, int | float]:
+    """Exact counts + precision/recall/F1; zero denominators return zero; no mutation."""
+    truth_original = np.asarray(y_true)
+    flags_original = np.asarray(flagged)
+    if truth_original.ndim != 1 or flags_original.ndim != 1 or len(truth_original) != len(flags_original):
+        raise ValueError("y_true + flagged must be aligned one-dimensional arrays")
+    if truth_original.dtype == object or flags_original.dtype == object:
+        raise ValueError("truth + flags must not contain missing/object values")
+    if len(truth_original):
+        if truth_original.dtype != bool and not np.isin(truth_original, [0, 1]).all():
+            raise ValueError("y_true values must be boolean or 0/1")
+        if flags_original.dtype != bool and not np.isin(flags_original, [0, 1]).all():
+            raise ValueError("flagged values must be boolean or 0/1")
+    truth = np.asarray(truth_original, dtype=bool); flags = np.asarray(flags_original, dtype=bool)
+    truth_before = truth_original.copy(); flags_before = flags_original.copy()
+
+    TP = int((truth & flags).sum())
+    FP = int((~truth & flags).sum())
+    FN = int((truth & ~flags).sum())
+    TN = int((~truth & ~flags).sum())
+    flagged_count = int(flags.sum())
+    truth_positive = int(truth.sum())
+    precision = float(TP / flagged_count) if flagged_count else 0.0
+    recall = float(TP / truth_positive) if truth_positive else 0.0
+    f1 = float(2 * precision * recall / (precision + recall)) if precision + recall else 0.0
+    np.testing.assert_array_equal(truth_original, truth_before)
+    np.testing.assert_array_equal(flags_original, flags_before)
+    return {"flagged": flagged_count, "TP": TP, "FP": FP, "FN": FN, "TN": TN, "truth_positive": truth_positive, "precision": precision, "recall": recall, "F1": f1}
+
+
+def zscore_values(values: pd.Series | np.ndarray) -> tuple[np.ndarray, float, float]:
+    """Return `(x-mean)/std(ddof=0)`, mean, population std; reject zero denominator."""
+    original = pd.Series(values).astype(float).copy(deep=True)
+    numeric = original.to_numpy(dtype=float)
+    if numeric.ndim != 1 or len(numeric) == 0:
+        raise ValueError("z-score requires a nonempty one-dimensional numeric series")
+    if not np.isfinite(numeric).all():
+        raise ValueError("z-score values contain NaN/inf or cannot be numeric")
+    numeric_before = numeric.copy()
+    mean = float(numeric.mean()); std = float(numeric.std(ddof=0))
+    if not np.isfinite(mean) or not np.isfinite(std):
+        raise ValueError("z-score mean/std non-finite")
+    if std == 0.0:
+        raise ValueError("z-score undefined: population standard deviation (ddof=0) is zero")
+    z = (numeric - mean) / std
+    if not np.isfinite(z).all():
+        raise ValueError("z-score output contains NaN/inf")
+    np.testing.assert_array_equal(numeric, numeric_before)
+    return z, mean, std
+
+
+def zscore_flags(values: pd.Series | np.ndarray) -> np.ndarray:
+    """Flag `abs(z) > 3`, strict; population standard deviation; no mutation."""
+    z, _, _ = zscore_values(values)
+    return np.abs(z) > C3_ZSCORE_THRESHOLD
+
+
+def iqr_bounds(values: pd.Series | np.ndarray) -> dict[str, float]:
+    """Q1/Q3/IQR/bounds; pandas linear interpolation explicitly; no mutation."""
+    series = pd.Series(values).astype(float).copy(deep=True)
+    numeric = series.to_numpy(dtype=float)
+    if numeric.ndim != 1 or len(numeric) == 0:
+        raise ValueError("IQR requires a nonempty one-dimensional numeric series")
+    if not np.isfinite(numeric).all():
+        raise ValueError("IQR values contain NaN/inf or cannot be numeric")
+    numeric_before = numeric.copy()
+    q1 = float(series.quantile(0.25, interpolation=C3_QUANTILE_INTERPOLATION))
+    q3 = float(series.quantile(0.75, interpolation=C3_QUANTILE_INTERPOLATION))
+    iqr = float(q3 - q1); lower = float(q1 - C3_IQR_MULTIPLIER * iqr); upper = float(q3 + C3_IQR_MULTIPLIER * iqr)
+    output = {"Q1": q1, "Q3": q3, "IQR": iqr, "lower_bound": lower, "upper_bound": upper}
+    if not np.isfinite(list(output.values())).all():
+        raise ValueError("IQR bounds contain NaN/inf")
+    np.testing.assert_array_equal(numeric, numeric_before)
+    return output
+
+
+def iqr_mask_from_bounds(values: pd.Series | np.ndarray, lower_bound: float, upper_bound: float) -> np.ndarray:
+    """Strict `x < lower OR x > upper`; inclusive lower/upper boundaries are not anomalies."""
+    numeric = pd.Series(values).astype(float).copy(deep=True).to_numpy(dtype=float)
+    if numeric.ndim != 1:
+        raise ValueError("values must be one-dimensional")
+    if not np.isfinite(numeric).all() or not np.isfinite(lower_bound) or not np.isfinite(upper_bound):
+        raise ValueError("IQR mask values + bounds must be finite")
+    if lower_bound > upper_bound:
+        raise ValueError("lower_bound cannot exceed upper_bound")
+    return (numeric < float(lower_bound)) | (numeric > float(upper_bound))
+
+
+def iqr_flags(values: pd.Series | np.ndarray) -> np.ndarray:
+    """IQR anomaly flags on combined `order_value_inr`; explicit linear interpolation."""
+    series = pd.Series(values).astype(float).copy(deep=True); original = series.copy(deep=True)
+    bounds = iqr_bounds(series)
+    output = iqr_mask_from_bounds(series, bounds["lower_bound"], bounds["upper_bound"])
+    pd.testing.assert_series_equal(series, original)
+    return output
+
+
+def isolation_forest_flags(
+    X: np.ndarray, *, contamination: float = C3_CONTAMINATION, random_state: int = RANDOM_STATE
+) -> tuple[np.ndarray, Any]:
+    """Fit + predict; return `raw_predictions == -1`; no labels/truth; no input mutation.
+
+    `1` inlier, `-1` anomaly. Required columns + ordering are supplied by caller.
+    Only `contamination` + `random_state` are set; all other parameters are defaults.
+    """
+    if isinstance(contamination, bool) or not isinstance(contamination, (int, float, np.integer, np.floating)):
+        raise ValueError("contamination must be numeric")
+    contamination_value = float(contamination)
+    if not np.isfinite(contamination_value) or not 0.0 < contamination_value <= 0.5:
+        raise ValueError("contamination must be finite in (0, 0.5]")
+    if isinstance(random_state, bool) or int(random_state) != random_state:
+        raise ValueError("random_state must be an integer")
+
+    X_array = np.asarray(X, dtype=float)
+    if X_array.ndim != 2 or X_array.shape[1] != len(C3_ANOMALY_FEATURES):
+        raise ValueError(f"X must have exactly {len(C3_ANOMALY_FEATURES)} columns in C3_ANOMALY_FEATURES order; got {X_array.shape}")
+    if len(X_array) == 0 or not np.isfinite(X_array).all():
+        raise ValueError("X must be finite + nonempty")
+    X_before = X_array.copy()
+
+    from sklearn.ensemble import IsolationForest
+
+    model = IsolationForest(contamination=contamination_value, random_state=int(random_state))
+    model.fit(X_array)
+    raw_predictions = np.asarray(model.predict(X_array), dtype=int).ravel()
+    if raw_predictions.shape != (len(X_array),) or not np.isin(raw_predictions, [-1, 1]).all():
+        raise ValueError("IsolationForest predictions must contain only -1 anomaly / +1 inlier")
+    anomaly_flags = raw_predictions == -1
+    np.testing.assert_array_equal(X_array, X_before)
+    return anomaly_flags, model
+
+
+def run_c3_anomaly_detection(train: pd.DataFrame, test: pd.DataFrame, anomaly_truth: pd.DataFrame) -> dict[str, Any]:
+    """C3 combined-population anomaly detection; no C4/C5; no artifacts; no mutation.
+
+    Concatenate original cleaned train + test in order. Preserve `order_id` + row
+    alignment. Apply combined-population numeric medians, at minimum to required C3
+    fields. Combined imputed `order_value_inr` drives Z-score + IQR. `y_true =
+    order_id.isin(anomaly_truth.order_id)`. Truth is evaluation only, never fitting,
+    tuning, threshold choice, imputation, or prediction modification.
+    """
+    if not isinstance(train, pd.DataFrame) or not isinstance(test, pd.DataFrame):
+        raise TypeError("train + test must be pandas DataFrames")
+    if not isinstance(anomaly_truth, pd.DataFrame):
+        raise TypeError("anomaly_truth must be a pandas DataFrame")
+    if "order_id" not in anomaly_truth.columns:
+        raise ValueError("anomaly_truth missing order_id")
+    train_before = train.copy(deep=True); test_before = test.copy(deep=True); truth_before = anomaly_truth.copy(deep=True)
+
+    required_columns = list(C3_REQUIRED_COLUMNS)
+    for frame_name, frame in (("train", train), ("test", test)):
+        missing = [c for c in required_columns if c not in frame.columns]
+        if missing:
+            raise ValueError(f"{frame_name} missing required C3 columns: {missing}")
+
+    cleaned = pd.concat([train, test], ignore_index=True, sort=False).copy(deep=True)
+    combined_population_size = int(len(cleaned))
+    if combined_population_size == 0:
+        raise ValueError("combined Part C population is empty")
+    original_order_ids = cleaned["order_id"].copy(deep=True).reset_index(drop=True)
+    if original_order_ids.isna().any():
+        raise ValueError("order_id contains missing values")
+    if int(original_order_ids.duplicated().sum()):
+        raise ValueError("order_id values must be unique across combined train + test")
+    if anomaly_truth["order_id"].isna().any():
+        raise ValueError("anomaly_truth contains missing order_id")
+    if len(anomaly_truth) != int(anomaly_truth["order_id"].nunique()):
+        raise ValueError("anomaly_truth order_id values must be unique + nonmissing")
+    truth_id_set = set(anomaly_truth["order_id"].tolist())
+    combined_id_set = set(original_order_ids.tolist())
+    unmatched_truth_ids = truth_id_set - combined_id_set
+    if unmatched_truth_ids:
+        raise ValueError(f"anomaly_truth IDs not found in combined orders; unmatched={list(unmatched_truth_ids)[:20]}")
+
+    required_numeric = list(C3_ANOMALY_FEATURES)
+    for col in required_numeric:
+        try:
+            cleaned[col] = pd.to_numeric(cleaned[col], errors="raise").astype(float)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"required numeric column {col} cannot be converted") from exc
+
+    # Snapshot required raw combined values for exact imputation audit + original `order_value`.
+    original_required: dict[str, pd.Series] = {}
+    for col in required_numeric:
+        original_series = pd.to_numeric(pd.concat([train[col], test[col]], ignore_index=True, sort=False), errors="raise").astype(float)
+        observed = original_series.dropna()
+        if len(observed) and not np.isfinite(observed.to_numpy(dtype=float)).all():
+            raise ValueError(f"required numeric column {col} contains inf/non-finite values")
+        original_required[col] = original_series
+
+    numeric_columns = [c for c in cleaned.columns if pd.api.types.is_numeric_dtype(cleaned[c])]
+    for col in numeric_columns:
+        series = pd.to_numeric(cleaned[col], errors="raise").astype(float) if col in required_numeric else cleaned[col].astype(float)
+        observed = series.dropna()
+        if len(observed) and not np.isfinite(observed.to_numpy(dtype=float)).all():
+            if col in required_numeric:
+                raise ValueError(f"required numeric column {col} contains inf/non-finite values")
+            # Unrelated numeric columns are irrelevant to C3; leave untouched.
+            continue
+        if series.isna().any():
+            if len(observed):
+                series = series.fillna(float(observed.median()))
+            elif col in required_numeric:
+                raise ValueError(f"cannot median-impute required numeric column {col}: no observed values")
+        cleaned[col] = series
+
+    for col in required_numeric:
+        if cleaned[col].isna().any():
+            raise ValueError(f"required numeric column {col} still missing after combined median imputation")
+        if not np.isfinite(cleaned[col].to_numpy(dtype=float)).all():
+            raise ValueError(f"required numeric column {col} contains non-finite values")
+
+    imputation: list[dict[str, object]] = []
+    for col in required_numeric:
+        original_series = original_required[col]; observed = original_series.dropna()
+        if len(observed) == 0:
+            raise ValueError(f"no observed combined values for required numeric column {col}")
+        combined_median = float(observed.median())
+        imputation.append({
+            "feature": col,
+            "n": combined_population_size,
+            "missing_before": int(original_series.isna().sum()),
+            "median": combined_median,
+            "median_imputation_value": combined_median,
+            "missing_after": int(cleaned[col].isna().sum()),
+        })
+
+    order_value = cleaned["order_value_inr"].astype(float).copy(deep=True); order_value_before = order_value.copy(deep=True)
+    zscore_vector, zscore_mean, zscore_std = zscore_values(order_value)
+    zscore_mask = np.abs(zscore_vector) > C3_ZSCORE_THRESHOLD
+    np.testing.assert_array_equal(zscore_mask, zscore_flags(order_value))
+    pd.testing.assert_series_equal(order_value, order_value_before)
+    iqr_params = iqr_bounds(order_value); iqr_mask = iqr_flags(order_value)
+
+    X_anomaly = cleaned.loc[:, required_numeric].to_numpy(dtype=float).copy(); X_anomaly_before = X_anomaly.copy()
+    isolation_mask, isolation_model = isolation_forest_flags(X_anomaly, contamination=C3_CONTAMINATION, random_state=RANDOM_STATE)
+    np.testing.assert_array_equal(X_anomaly, X_anomaly_before)
+    assert required_numeric == ["items", "order_value_inr", "distance_km", "prep_time_min", "rider_load"]
+
+    # Ground truth enters only after fitting/prediction, exclusively to score evaluation.
+    truth_id_values = anomaly_truth["order_id"].copy(deep=True).reset_index(drop=True)
+    y_true = original_order_ids.isin(truth_id_values).to_numpy(dtype=bool); truth_positive_count = int(y_true.sum())
+    y_true_before = y_true.copy(); truth_positive_before = truth_positive_count
+    method_flags = {C3_METHOD_NAMES[0]: zscore_mask.copy(), C3_METHOD_NAMES[1]: iqr_mask.copy(), C3_METHOD_NAMES[2]: isolation_mask.copy()}
+    flags_before = {name: flags.copy() for name, flags in method_flags.items()}
+    comparison_rows: list[dict[str, int | float | str]] = []
+
+    from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
+
+    for method_name in C3_METHOD_NAMES:
+        flags = np.asarray(method_flags[method_name], dtype=bool)
+        scores = score_binary_anomalies(y_true, flags)
+        row: dict[str, int | float | str] = {
+            "method": method_name, "flagged": int(scores["flagged"]), "TP": int(scores["TP"]),
+            "precision": float(scores["precision"]), "recall": float(scores["recall"]), "F1": float(scores["F1"]),
+        }
+        tn_check, fp_check, fn_check, tp_check = confusion_matrix(y_true, flags, labels=[False, True]).ravel()
+        assert tp_check == scores["TP"]
+        assert fp_check == scores["FP"] == scores["flagged"] - scores["TP"]
+        assert fn_check == scores["FN"] == scores["truth_positive"] - scores["TP"]
+        assert tn_check == scores["TN"]
+        assert int(scores["truth_positive"]) == truth_positive_count
+        lib_precision = float(precision_score(y_true, flags, zero_division=0)); lib_recall = float(recall_score(y_true, flags, zero_division=0)); lib_f1 = float(f1_score(y_true, flags, zero_division=0))
+        assert np.isclose(float(row["precision"]), lib_precision, atol=1e-12, rtol=0)
+        assert np.isclose(float(row["recall"]), lib_recall, atol=1e-12, rtol=0)
+        assert np.isclose(float(row["F1"]), lib_f1, atol=1e-12, rtol=0)
+        p = float(row["precision"]); r = float(row["recall"])
+        assert np.isclose(float(row["F1"]), 2 * p * r / (p + r) if p + r else 0.0, atol=1e-12, rtol=0)
+        comparison_rows.append(row)
+
+    np.testing.assert_array_equal(y_true, y_true_before); assert truth_positive_count == truth_positive_before
+    for name, flags in method_flags.items():
+        np.testing.assert_array_equal(flags, flags_before[name])
+    pd.testing.assert_frame_equal(train, train_before); pd.testing.assert_frame_equal(test, test_before); pd.testing.assert_frame_equal(anomaly_truth, truth_before)
+
+    evaluation_frame = pd.DataFrame({"order_id": original_order_ids.to_numpy(copy=True)})
+    evaluation_frame["y_true"] = y_true
+    for method_name, flags in method_flags.items():
+        evaluation_frame[method_name] = flags
+    if len(evaluation_frame) != combined_population_size or evaluation_frame["order_id"].tolist() != original_order_ids.tolist():
+        raise AssertionError("order ID + row alignment changed")
+
+    comparison = pd.DataFrame(comparison_rows, columns=C3_COMPARISON_COLUMNS)
+    if len(comparison) != 3 or comparison["method"].tolist() != list(C3_METHOD_NAMES):
+        raise AssertionError("C3 comparison must have exactly three ordered method rows")
+    numeric_metric_columns = ["flagged", "TP", "precision", "recall", "F1"]
+    if not np.isfinite(comparison[numeric_metric_columns].to_numpy(float)).all():
+        raise ValueError("C3 metrics contain NaN/inf")
+
+    return {
+        "combined_population_size": combined_population_size,
+        "truth_positive_count": truth_positive_count,
+        "truth_id_matching": {
+            "truth_unique_count": int(anomaly_truth["order_id"].nunique()),
+            "truth_in_combined_count": int(len(truth_id_set & combined_id_set)),
+            "truth_positive_count": truth_positive_count,
+            "unmatched_truth_ids": [],
+            "combined_unique_order_id_count": int(original_order_ids.nunique()),
+        },
+        "imputation": imputation,
+        "combined_imputed": cleaned.reset_index(drop=True),
+        "original_order_ids": original_order_ids,
+        "X_anomaly": X_anomaly,
+        "X_anomaly_feature_names": required_numeric,
+        "zscore_mean": zscore_mean,
+        "zscore_std": zscore_std,
+        "zscore_std_ddof": 0,
+        "zscore_threshold": C3_ZSCORE_THRESHOLD,
+        "zscore_values": zscore_vector,
+        "iqr_params": iqr_params,
+        "isolation_forest_config": {
+            "features": required_numeric,
+            "contamination": C3_CONTAMINATION,
+            "random_state": RANDOM_STATE,
+            "predict_minus_1_means": "anomaly",
+            "predict_plus_1_means": "inlier",
+            "all_other_parameters": "scikit-learn defaults",
+        },
+        "isolation_forest_model": isolation_model,
+        "y_true": y_true,
+        "method_flags": method_flags,
+        "evaluation_frame": evaluation_frame,
+        "comparison": comparison,
+    }
