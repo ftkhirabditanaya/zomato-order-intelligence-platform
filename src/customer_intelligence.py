@@ -192,3 +192,188 @@ def run_c1_segmentation(customers: pd.DataFrame, k_values: Iterable[int] = DEFAU
         "models": models,
         "labels": labels,
     }
+
+
+# ------------------------- Part C C2 profiling + PCA -------------------------
+C2_SELECTED_K = 3  # independently selected in C1 from both WCSS elbow + Dunn
+PCA_N_COMPONENTS = 4
+PCA_DISPLAY_DIMENSIONS = 2
+PCA_VARIANCE_TARGET = 0.95
+PCA_VARIANCE_TOLERANCE = 1e-6
+C2_PROFILE_METRICS = list(C1_FEATURES)
+C2_REQUIRED_PROFILE_COLUMNS = ["segment_id", "size", *C1_FEATURES, "business_name", "action"]
+
+# Human business naming for the verified deterministic K=3 cluster IDs on customers.csv.
+# Names are not relabels: KMeans `segment_id` values are retained unchanged. Each name
+# reflects observed relative cluster characteristics, not inferred customer causation.
+C2_BUSINESS_NAMES: dict[int, str] = {
+    0: "Late-night high-value customers",
+    1: "Occasional low-value customers",
+    2: "Promo-heavy frequent customers",
+}
+C2_ACTIONS: dict[int, str] = {
+    0: "Test late-night bundles for higher-value baskets; measure conversion, retention, and late-night order share before adjusting discounts.",
+    1: "Test a checkout value bundle with a spend threshold; measure basket value, order frequency, and retention at low promo cost.",
+    2: "Test loyalty benefits instead of blanket discounts; measure retention per promo cost because promo share and order frequency are high.",
+}
+
+PCA_LIMITATIONS: tuple[str, str] = (
+    "Retaining only PC1 and PC2 discards variation in PC3 and PC4, so points that appear close in two dimensions may differ in the full four-dimensional profile.",
+    "Principal components are linear combinations of the four standardised inputs, not intrinsically interpretable business behaviours; component signs and orientations need not map directly to customer concepts.",
+)
+
+
+def n_components_for_95(cumulative_variance: Iterable[float]) -> int:
+    """First component count reaching `PCA_VARIANCE_TARGET`; explicit invalid cases.
+
+    `cumulative_variance` must be finite, nondecreasing, and reach 1 eventually;
+    inputs are not mutated. Sum-to-1 validation is performed separately on actual PCA
+    output in `run_c2_profiling`.
+    """
+    values = np.asarray(list(cumulative_variance), dtype=float)
+    if values.ndim != 1 or values.size == 0:
+        raise ValueError("cumulative_variance must be a nonempty one-dimensional sequence")
+    if not np.isfinite(values).all():
+        raise ValueError("cumulative_variance contains NaN or infinite values")
+    if (values < 0).any() or (values > 1 + PCA_VARIANCE_TOLERANCE).any():
+        raise ValueError("cumulative variance values must lie between 0 and 1")
+    if (np.diff(values) < -PCA_VARIANCE_TOLERANCE).any():
+        raise ValueError("cumulative_variance must be nondecreasing")
+    reached = np.flatnonzero(values >= PCA_VARIANCE_TARGET)
+    if reached.size == 0:
+        raise ValueError("no component count reaches 95% explained variance")
+    return int(reached[0] + 1)
+
+
+def run_c2_profiling(customers: pd.DataFrame, *, n_clusters: int = C2_SELECTED_K) -> dict[str, Any]:
+    """C2 K=3 profiles + full PCA on exactly C1's four standardized features.
+
+    Reuses `run_c1_segmentation`, hence identical `prepare_c1_features`, KMeans
+    `n_init=10`, `random_state=42`, defaults, scaling, KMeans labels and cluster centres.
+    Original input + original unscaled feature values are not mutated. Original unscaled
+    (not scaled) customer features produce segment size + mean profile statistics.
+    No C3-C5 operations, artifacts, test transformations, plots, or test-set use.
+    """
+    if not isinstance(customers, pd.DataFrame):
+        raise TypeError("customers must be a pandas DataFrame")
+    if (
+        isinstance(n_clusters, bool)
+        or not isinstance(n_clusters, (int, np.integer))
+        or int(n_clusters) != C2_SELECTED_K
+    ):
+        raise ValueError(f"n_clusters must equal C1 selected K={C2_SELECTED_K}")
+    n_clusters = int(n_clusters)
+    if len(customers) < n_clusters:
+        raise ValueError("n_clusters cannot exceed customer count")
+
+    customers_before = customers.copy(deep=True)
+    customers_original = customers.copy(deep=True)
+
+    # Reuse C1 preprocessing + deterministic KMeans; no reimplementation/scaling drift.
+    c1 = run_c1_segmentation(customers_original, k_values=[n_clusters])
+    original_unscaled = c1["original_unscaled"].copy(deep=True)
+    X_scaled = np.asarray(c1["X_scaled"], dtype=float)
+    kmeans: KMeans = c1["models"][n_clusters]
+    cluster_labels = np.asarray(c1["labels"][n_clusters], dtype=int).ravel()
+    if cluster_labels.shape != (len(customers),):
+        raise AssertionError("cluster assignment shape mismatch")
+    if kmeans.cluster_centers_.shape != (n_clusters, len(C1_FEATURES)):
+        raise AssertionError("KMeans cluster centre shape mismatch")
+    if kmeans.n_init != N_INIT or kmeans.random_state != RANDOM_STATE:
+        raise AssertionError("KMeans C1 configuration changed")
+    expected_clusters = set(range(n_clusters))
+    if set(cluster_labels.tolist()) != expected_clusters:
+        raise ValueError(
+            f"KMeans cluster IDs {sorted(set(cluster_labels.tolist()))}; expected {sorted(expected_clusters)}"
+        )
+
+    # Original *unscaled* values + cluster IDs. `size` + `mean`, never sums.
+    with_segments = original_unscaled.copy(deep=True)
+    with_segments["segment_id"] = cluster_labels
+    counts = with_segments.groupby("segment_id", sort=True).size().rename("size")
+    means = with_segments.groupby("segment_id", sort=True)[list(C1_FEATURES)].mean()
+    segment_ids = sorted(int(v) for v in counts.index.tolist())
+
+    profile_rows: list[dict[str, object]] = []
+    for segment_id in segment_ids:
+        if segment_id not in C2_BUSINESS_NAMES or segment_id not in C2_ACTIONS:
+            raise ValueError(f"no verified business name/action for segment_id={segment_id}")
+        row: dict[str, object] = {
+            "segment_id": segment_id,
+            "size": int(counts.loc[segment_id]),
+        }
+        for feature in C1_FEATURES:
+            row[feature] = float(means.loc[segment_id, feature])
+        row["business_name"] = C2_BUSINESS_NAMES[segment_id]
+        row["action"] = C2_ACTIONS[segment_id]
+        profile_rows.append(row)
+    segment_profile = pd.DataFrame(profile_rows, columns=C2_REQUIRED_PROFILE_COLUMNS).sort_values("segment_id").reset_index(drop=True)
+    if len(segment_profile) != n_clusters:
+        raise AssertionError("profile row count != selected K")
+    if int(segment_profile["size"].sum()) != len(customers):
+        raise AssertionError("segment sizes do not sum to customer count")
+
+    # Full PCA on exactly same four StandardScaler outputs; no extra features.
+    from sklearn.decomposition import PCA
+
+    pca = PCA(n_components=PCA_N_COMPONENTS)
+    pca_transformed = pca.fit_transform(X_scaled)  # check shape; not used as cluster-centre output
+    if pca_transformed.shape != (len(customers), PCA_N_COMPONENTS):
+        raise AssertionError(f"PCA transformed shape {pca_transformed.shape}")
+    explained = np.asarray(pca.explained_variance_ratio_, dtype=float).ravel()
+    if explained.shape != (PCA_N_COMPONENTS,):
+        raise AssertionError(f"PCA explained_variance_ratio_ shape {explained.shape}")
+    if not np.isfinite(explained).all():
+        raise ValueError("PCA explained variance contains NaN/inf")
+    if not abs(float(explained.sum()) - 1.0) <= PCA_VARIANCE_TOLERANCE:
+        raise ValueError(f"PCA explained variance sum {explained.sum()} not 1 within {PCA_VARIANCE_TOLERANCE}")
+    if pca.components_.shape != (PCA_N_COMPONENTS, len(C1_FEATURES)):
+        raise AssertionError("PCA components shape mismatch")
+
+    cumulative = np.cumsum(explained)
+    component_names = [f"PC{i}" for i in range(1, PCA_N_COMPONENTS + 1)]
+    pca_explained_variance = pd.DataFrame(
+        {
+            "component": component_names,
+            "explained_variance_ratio": explained,
+            "cumulative_explained_variance": cumulative,
+        }
+    )
+    n_components_95 = n_components_for_95(cumulative)
+    if not abs(float(cumulative[-1]) - 1.0) <= PCA_VARIANCE_TOLERANCE:
+        raise ValueError("PCA cumulative variance does not end at 1")
+
+    cluster_centres_2d = np.asarray(pca.transform(kmeans.cluster_centers_)[:, :PCA_DISPLAY_DIMENSIONS], dtype=float)
+    if cluster_centres_2d.shape != (n_clusters, PCA_DISPLAY_DIMENSIONS):
+        raise AssertionError("transformed cluster-centre shape mismatch")
+    if not np.isfinite(cluster_centres_2d).all():
+        raise ValueError("transformed cluster centres contain NaN/inf")
+    cluster_centre_pca = pd.DataFrame(
+        {
+            "cluster": segment_ids,
+            "PC1": cluster_centres_2d[:, 0],
+            "PC2": cluster_centres_2d[:, 1],
+        }
+    ).sort_values("cluster").reset_index(drop=True)
+
+    # Preserve original customer-to-cluster order + original customer IDs, if present.
+    assignments = pd.DataFrame({"segment_id": cluster_labels})
+    if "customer_id" in customers.columns:
+        assignments.insert(0, "customer_id", customers["customer_id"].copy(deep=True).reset_index(drop=True).to_numpy())
+
+    pd.testing.assert_frame_equal(customers, customers_before)
+    return {
+        "selected_K": n_clusters,
+        "kmeans": kmeans,
+        "original_unscaled": original_unscaled,
+        "X_scaled": X_scaled,
+        "cluster_assignments": assignments.reset_index(drop=True),
+        "cluster_labels": cluster_labels,
+        "segment_profile": segment_profile,
+        "pca": pca,
+        "pca_explained_variance": pca_explained_variance,
+        "cumulative_explained_variance": cumulative,
+        "n_components_for_95%": n_components_95,
+        "cluster_centre_pca": cluster_centre_pca,
+        "pca_limitations": list(PCA_LIMITATIONS),
+    }
