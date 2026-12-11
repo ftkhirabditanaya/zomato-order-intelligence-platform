@@ -80,3 +80,18 @@ See `docs/requirements_checklist.md` for every PDF requirement and `docs/progres
 ## Model safety
 
 Saved scikit-learn/XGBoost artifacts must be loaded only from a trusted local repository. **Never load `.joblib`, `.pkl`, or `.pt` from an untrusted source.** Runtime prediction logs never contain raw request bodies, personal data, secrets, or keys.
+
+## Part D D1 prompt-engineered ticket triage
+
+D1 implements `app.triage.classify_ticket(text, prompt)` with **a deterministic keyword-rule stub, not LLM inference**. No suitable cached local instruction model was available; no model downloads, paid APIs, credentials, or account-gated services are used; less than 4 GiB physical memory was free. The original brief permits this stub. Output must be JSON with exactly one key `category`, whose value is one of `account`, `delivery_delay`, `food_quality`, `payment_failure`, `refund`, `wrong_item`; malformed, missing-key, extra-key, invalid-label, and invalid outputs are rejected/counted, never silently mapped to a valid label.
+
+Two templates are checked in: `prompts/triage_zero_shot.txt` and `prompts/triage_few_shot.txt`. The few-shot prompt has six real `tickets.csv` worked examples, one per category, exact-text-disjoint from evaluation. Evaluation uses `tickets.sample(100, random_state=42)`, no stratification, identical tickets for both prompts, accuracy, invalid-output rate, per-class precision/recall, fixed-order complete 6x6 confusion matrices, and reproducible actual metrics. The disclosed stub produces identical zero-shot/few-shot outputs + metrics; it does not claim LLM or few-shot performance.
+
+Reproduce from repository root:
+
+```powershell
+$env:PYTHONPATH='.'
+python -m scripts.partD_d1_triage
+```
+
+Results + limitations: `reports/partD_support_assistant.md`, D1 only; no retrieval, RAG, guardrails, or later Part D tasks. Actual D1 results in this checkout: zero-shot accuracy `1.000000`, invalid-output rate `0.000000`, per-class precision/recall `1.000000`, diagonal 6x6 confusion matrix; few-shot metrics are identical. These are deterministic-stub results on synthetic data, not model-based production performance.
