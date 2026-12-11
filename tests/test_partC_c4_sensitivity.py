@@ -234,5 +234,5 @@ def test_invalid_nonfinite_misaligned_and_ground_truth_inputs_rejected() -> None
     with pytest.raises(ValueError):run_c4_isolation_forest_sensitivity(train,test,truth)
 
 
-def test_no_C5_implementation() -> None:
-    source=(PROJECT_ROOT / "src" / "customer_intelligence.py").read_text(encoding="utf-8").split("# ------------------------- Part C C4",1)[1];assert "def run_c5" not in source.lower();assert not list((PROJECT_ROOT / "scripts").glob("partC_c5*"));assert not list((PROJECT_ROOT / "tests").glob("*partC_c5*"))
+def test_C5_append_only_does_not_add_C5_to_C4() -> None:
+    source=(PROJECT_ROOT / "src" / "customer_intelligence.py").read_text(encoding="utf-8"); c4=source.split("# ------------------------- Part C C4",1)[1].split("# ------------------------- Part C C5",1)[0]; assert "def run_c5" not in c4.lower()

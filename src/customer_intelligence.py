@@ -876,3 +876,179 @@ def build_c4_recommendation(c3_comparison: pd.DataFrame, c4_sensitivity: pd.Data
     if len(words) > C4_RECOMMENDATION_WORD_LIMIT:
         result = " ".join(words[:C4_RECOMMENDATION_WORD_LIMIT])
     return result
+
+# ------------------------- Part C C5 item-based collaborative filtering -------------------------
+C5_REQUIRED_COLUMNS = ("user_id", "restaurant_id", "rating")
+C5_TEST_SIZE = 0.2
+C5_RANDOM_STATE = 42
+C5_SHUFFLE = True
+C5_NEIGHBORS = 10
+C5_TOP_K = 5
+C5_RECOMMENDATION_USERS = (1, 2, 3)
+C5_RATING_MIN = 1
+C5_RATING_MAX = 5
+C5_TIE_DECIMALS = 6
+C5_MARKER = "# ------------------------- Part C C5 item-based collaborative filtering -------------------------"
+
+
+def matrix_sparsity(n_ratings: int, n_users: int, n_restaurants: int) -> float:
+    """Exact `1 - N_ratings / (n_users * n_restaurants)`; validate actual dimensions."""
+    if isinstance(n_ratings, bool) or int(n_ratings) != n_ratings or int(n_ratings) < 0:
+        raise ValueError("n_ratings must be a nonnegative integer")
+    if isinstance(n_users, bool) or int(n_users) != n_users or int(n_users) < 1:
+        raise ValueError("n_users must be a positive integer")
+    if isinstance(n_restaurants, bool) or int(n_restaurants) != n_restaurants or int(n_restaurants) < 1:
+        raise ValueError("n_restaurants must be a positive integer")
+    n_ratings = int(n_ratings); n_users = int(n_users); n_restaurants = int(n_restaurants)
+    if n_ratings > n_users * n_restaurants:
+        raise ValueError("n_ratings cannot exceed n_users * n_restaurants")
+    return float(1.0 - n_ratings / (n_users * n_restaurants))
+
+
+def validate_c5_interactions(interactions: pd.DataFrame, restaurants: pd.DataFrame | None = None) -> None:
+    """Validate required `user_id`,`restaurant_id`,`rating`; no mutation; user_id != customer_id."""
+    if not isinstance(interactions, pd.DataFrame): raise TypeError("interactions must be a pandas DataFrame")
+    missing = [c for c in C5_REQUIRED_COLUMNS if c not in interactions.columns]
+    if missing: raise ValueError(f"interactions missing required columns: {missing}")
+    if interactions.empty: raise ValueError("interactions is empty")
+    if interactions.loc[:, list(C5_REQUIRED_COLUMNS)].isna().any().any(): raise ValueError("interactions contains missing values")
+    for col in ("user_id", "restaurant_id"):
+        series = interactions[col]
+        if not pd.api.types.is_integer_dtype(series): raise ValueError(f"{col} must contain integers")
+        if (series < 1).any(): raise ValueError(f"{col} IDs must be positive integers")
+    rating = interactions["rating"]
+    if not pd.api.types.is_integer_dtype(rating): raise ValueError("rating must contain integers")
+    if not rating.between(C5_RATING_MIN, C5_RATING_MAX).all(): raise ValueError("ratings must be integers from 1 to 5")
+    if int(interactions.duplicated(subset=["user_id", "restaurant_id"]).sum()): raise ValueError("duplicate (user_id, restaurant_id) pairs")
+
+    if restaurants is not None:
+        if not isinstance(restaurants, pd.DataFrame): raise TypeError("restaurants must be a pandas DataFrame")
+        if "restaurant_id" not in restaurants.columns: raise ValueError("restaurants missing restaurant_id")
+        if restaurants["restaurant_id"].isna().any(): raise ValueError("restaurants restaurant_id contains missing values")
+        if not pd.api.types.is_integer_dtype(restaurants["restaurant_id"]): raise ValueError("restaurants.restaurant_id must contain integers")
+        if int(restaurants["restaurant_id"].duplicated().sum()): raise ValueError("restaurants.restaurant_id must be unique")
+        unmatched = set(interactions["restaurant_id"].tolist()) - set(restaurants["restaurant_id"].tolist())
+        if unmatched: raise ValueError(f"interaction restaurant_id not found in restaurants.restaurant_id: {sorted(unmatched)[:20]}")
+
+
+def rmse_ratings(actual: np.ndarray, predicted: np.ndarray) -> float:
+    """RMSE `sqrt(mean((actual_rating - predicted_rating)**2))`; no mutation."""
+    actual_array = np.asarray(actual, dtype=float); predicted_array = np.asarray(predicted, dtype=float)
+    if actual_array.ndim != 1 or predicted_array.ndim != 1 or len(actual_array) != len(predicted_array): raise ValueError("actual + predicted must be aligned one-dimensional arrays")
+    if len(actual_array) == 0 or not np.isfinite(actual_array).all() or not np.isfinite(predicted_array).all(): raise ValueError("RMSE values must be finite + nonempty")
+    actual_before = actual_array.copy(); predicted_before = predicted_array.copy(); output = float(np.sqrt(np.mean((actual_array - predicted_array) ** 2)))
+    np.testing.assert_array_equal(actual_array, actual_before); np.testing.assert_array_equal(predicted_array, predicted_before)
+    if not np.isfinite(output): raise ValueError("RMSE output non-finite")
+    return output
+
+
+class ItemBasedRecommender:
+    """Mean-centred item CF; exact neighbours + prediction + fallbacks; fitted ratings only."""
+
+    def __init__(self, R: np.ndarray, C: np.ndarray, S: np.ndarray, user_mean: np.ndarray, global_mean: float, user_ids: list[int], restaurant_ids: list[int]):
+        self.R=R; self.C=C; self.S=S; self.user_mean=user_mean; self.global_mean=float(global_mean); self.user_ids=list(user_ids); self.restaurant_ids=list(restaurant_ids)
+        self.user_index={user_id:i for i,user_id in enumerate(self.user_ids)}; self.restaurant_index={restaurant_id:i for i,restaurant_id in enumerate(self.restaurant_ids)}
+        self.n_users=len(self.user_ids); self.n_restaurants=len(self.restaurant_ids)
+
+    @classmethod
+    def fit(cls, ratings: pd.DataFrame, *, restaurants: pd.DataFrame | None = None) -> "ItemBasedRecommender":
+        validate_c5_interactions(ratings, restaurants); original=ratings.copy(deep=True); original_index=ratings.index.copy()
+        user_ids=sorted(int(v) for v in ratings["user_id"].unique()); restaurant_ids=sorted(int(v) for v in ratings["restaurant_id"].unique())
+        user_index={user_id:i for i,user_id in enumerate(user_ids)}; restaurant_index={restaurant_id:i for i,restaurant_id in enumerate(restaurant_ids)}
+        R=np.zeros((len(user_ids),len(restaurant_ids)),dtype=float)
+        for user_id,restaurant_id,rating in ratings.loc[:,list(C5_REQUIRED_COLUMNS)].itertuples(index=False,name=None):
+            R[user_index[int(user_id)],restaurant_index[int(restaurant_id)]]=float(rating)
+        pd.testing.assert_frame_equal(ratings,original); assert ratings.index.equals(original_index)
+        if not np.isin(R,[0,1,2,3,4,5]).all() or (R < 0).any() or np.isnan(R).any(): raise ValueError("matrix invalid")
+        n_rated=np.count_nonzero(R,axis=1); rated_sum=R.sum(axis=1); global_mean=float(ratings["rating"].astype(float).mean())
+        user_mean=np.divide(rated_sum,n_rated,out=np.full(len(user_ids),global_mean,dtype=float),where=n_rated>0)
+        rated=R != 0.0; C=np.zeros_like(R); rated_users,rated_restaurants=np.nonzero(rated)
+        C[rated_users,rated_restaurants]=R[rated_users,rated_restaurants] - user_mean[rated_users]
+        np.testing.assert_allclose(C[~rated],0.0,atol=0,rtol=0)
+        column_norms=np.linalg.norm(C,axis=0); denominator=np.outer(column_norms,column_norms); numerator=C.T @ C
+        S=np.divide(numerator,denominator,out=np.zeros_like(numerator,dtype=float),where=denominator != 0.0)
+        if S.shape != (len(restaurant_ids),len(restaurant_ids)) or not np.isfinite(S).all(): raise ValueError("similarity shape/nonfinite")
+        np.testing.assert_allclose(S,S.T,atol=1e-12,rtol=0)
+        return cls(R,C,S,user_mean,global_mean,user_ids,restaurant_ids)
+
+    def _u(self,user_id:int) -> int | None:
+        return self.user_index.get(int(user_id))
+
+    def _i(self,restaurant_id:int) -> int:
+        restaurant_id=int(restaurant_id)
+        if restaurant_id not in self.restaurant_index: raise ValueError(f"unknown restaurant_id {restaurant_id}")
+        return self.restaurant_index[restaurant_id]
+
+    def predict(self,user_id:int,restaurant_id:int) -> float:
+        """Exact prediction formula; only specified `no positive` / `no training` fallbacks."""
+        i=self._i(restaurant_id); u=self._u(user_id)
+        if u is None: return float(self.global_mean)
+        user_mean=float(self.user_mean[u]); rated_indices=np.flatnonzero(self.R[u] != 0.0); candidates:list[tuple[float,int,int]]=[]
+        for j in rated_indices.tolist():
+            if j == i: continue
+            similarity=float(self.S[i,j])
+            if similarity > 0.0:
+                output_restaurant_id=int(self.restaurant_ids[j]); candidates.append((similarity,output_restaurant_id,j))
+        candidates.sort(key=lambda item:(-item[0],item[1])); selected=candidates[:C5_NEIGHBORS]
+        if not selected: return user_mean
+        numerator=sum(similarity * float(self.C[u,j]) for similarity,_,j in selected); denominator=sum(abs(similarity) for similarity,_,_ in selected)
+        if denominator == 0.0: return user_mean
+        return float(user_mean + numerator/denominator)
+
+    def recommend(self,user_id:int,*,k:int=C5_TOP_K,exclude_rated:set[int]|None=None) -> list[dict[str,int|float]]:
+        """Top-k eligible unrated; `(-round(pred,6), restaurant_id)`; no additional fallbacks."""
+        if isinstance(k,bool) or int(k)!=k or int(k)<1: raise ValueError("k must be a positive integer")
+        k=int(k); user_id=int(user_id); exclude_rated=set() if exclude_rated is None else {int(v) for v in exclude_rated}; output:list[dict[str,int|float]]=[]
+        for restaurant_id in self.restaurant_ids:
+            if restaurant_id in exclude_rated: continue
+            predicted_rating=float(self.predict(user_id,restaurant_id))
+            if not np.isfinite(predicted_rating): raise ValueError("non-finite recommendation prediction")
+            output.append({"restaurant_id":int(restaurant_id),"predicted_rating":predicted_rating})
+        output.sort(key=lambda item:(-round(float(item["predicted_rating"]),C5_TIE_DECIMALS),int(item["restaurant_id"])))
+        return output[:k]
+
+
+def run_c5_restaurant_recommendations(interactions:pd.DataFrame,restaurants:pd.DataFrame|None=None,*,recommendation_users:Iterable[int]=C5_RECOMMENDATION_USERS)->dict[str,Any]:
+    """Exact C5 holdout + two RMSE + full-data top5; no leakage; no other parts."""
+    from sklearn.model_selection import train_test_split
+
+    validate_c5_interactions(interactions,restaurants); original=interactions.copy(deep=True); restaurants_before=restaurants.copy(deep=True) if restaurants is not None else None
+    n_ratings=int(len(interactions)); n_users=int(interactions["user_id"].nunique()); n_restaurants=int(interactions["restaurant_id"].nunique()); n_cells=n_users*n_restaurants; sparsity=matrix_sparsity(n_ratings,n_users,n_restaurants)
+    train,test=train_test_split(interactions,test_size=C5_TEST_SIZE,random_state=C5_RANDOM_STATE,shuffle=C5_SHUFFLE)
+    train=train.copy(deep=True); test=test.copy(deep=True).reset_index(drop=True)
+    train_recommender=ItemBasedRecommender.fit(train)
+    test_user_ids=test["user_id"].to_numpy(dtype=int); test_restaurant_ids=test["restaurant_id"].to_numpy(dtype=int); test_actual=test["rating"].to_numpy(dtype=float); test_actual_before=test_actual.copy()
+    test_pred_global=np.full(len(test),train_recommender.global_mean,dtype=float); test_pred_global_before=test_pred_global.copy(); test_pred_item=np.array([train_recommender.predict(int(u),int(i)) for u,i in zip(test_user_ids,test_restaurant_ids)],dtype=float); test_pred_item_before=test_pred_item.copy()
+    global_rmse=rmse_ratings(test_actual,test_pred_global); item_rmse=rmse_ratings(test_actual,test_pred_item); lower_predictor="Item-based collaborative filtering" if item_rmse < global_rmse else "Global-mean predictor"; sparsity_percent=sparsity*100.0
+    if item_rmse < global_rmse:
+        comparison_reason=f"Item-based RMSE is lower; with observed sparsity {sparsity_percent:.4f}%, matching the available shared preferences and user differences adds signal beyond global mean."
+    else:
+        comparison_reason=f"Global-mean RMSE is lower; with observed sparsity {sparsity_percent:.4f}%, sparse shared evidence does not yet overcome global-mean prediction."
+    np.testing.assert_array_equal(test_actual,test_actual_before);np.testing.assert_array_equal(test_pred_global,test_pred_global_before);np.testing.assert_array_equal(test_pred_item,test_pred_item_before)
+
+    final_recommender=ItemBasedRecommender.fit(interactions); recommendation_users_list=[int(u) for u in recommendation_users]; rated_by_user_full={u:set() for u in recommendation_users_list}
+    for user_id,restaurant_id in interactions.loc[:,["user_id","restaurant_id"]].itertuples(index=False,name=None):
+        user_id=int(user_id); restaurant_id=int(restaurant_id)
+        if user_id in rated_by_user_full: rated_by_user_full[user_id].add(restaurant_id)
+    recommendations={user_id:final_recommender.recommend(user_id,k=C5_TOP_K,exclude_rated=rated_by_user_full.get(user_id,set())) for user_id in recommendation_users_list}
+    known_restaurants=set(final_recommender.restaurant_ids)
+    for user_id,recs in recommendations.items():
+        if len(recs)!=C5_TOP_K: raise ValueError(f"user {user_id}: fewer than {C5_TOP_K} eligible unrated restaurants")
+        if recs != sorted(recs,key=lambda item:(-round(float(item["predicted_rating"]),C5_TIE_DECIMALS),int(item["restaurant_id"]))): raise AssertionError("recommendation ordering mismatch")
+        ids=[int(item["restaurant_id"]) for item in recs]; rated=rated_by_user_full.get(user_id,set())
+        if len(set(ids))!=len(ids) or any(rid in rated for rid in ids) or any(rid not in known_restaurants for rid in ids): raise ValueError("recommendation exclusion/uniqueness check failed")
+        if any(set(item.keys()) != {"restaurant_id","predicted_rating"} for item in recs): raise ValueError("recommendation schema check failed")
+        if not np.isfinite([float(item["predicted_rating"]) for item in recs]).all(): raise ValueError("recommendation ratings non-finite")
+
+    pd.testing.assert_frame_equal(interactions,original)
+    if restaurants is not None: pd.testing.assert_frame_equal(restaurants,restaurants_before)
+    return {
+        "n_ratings":n_ratings,"n_users":n_users,"n_restaurants":n_restaurants,"n_cells":n_cells,"sparsity":sparsity,"sparsity_percent":sparsity_percent,
+        "matrix_shape_train":train_recommender.R.shape,"matrix_shape_full":final_recommender.R.shape,"matrix_shape":final_recommender.R.shape,"unrated_entries":int((final_recommender.R == 0.0).sum()),"unrated_entries_full":int((final_recommender.R == 0.0).sum()),
+        "user_id_source":"interactions.user_id; separate from customers.customer_id","restaurant_id_source":"interactions.restaurant_id; joins restaurants.restaurant_id","train_count":int(len(train)),"test_count":int(len(test)),"training_count":int(len(train)),
+        "test_size":C5_TEST_SIZE,"random_state":C5_RANDOM_STATE,"shuffle":C5_SHUFFLE,"stratify":None,"global_mean":float(train_recommender.global_mean),"global_mean_train":float(train_recommender.global_mean),
+        "user_mean":train_recommender.user_mean,"user_mean_train":train_recommender.user_mean,"R":train_recommender.R,"C":train_recommender.C,"S":train_recommender.S,"similarity":train_recommender.S,"user_ids":train_recommender.user_ids,"restaurant_ids":train_recommender.restaurant_ids,
+        "global_rmse":global_rmse,"item_rmse":item_rmse,"item_based_rmse":item_rmse,"global_mean_rmse":global_rmse,"lower_predictor":lower_predictor,"which_predictor_lower":lower_predictor,"comparison_reason":comparison_reason,
+        "test_actual":test_actual,"test_pred_global":test_pred_global,"test_pred_item":test_pred_item,"test_predictions_global":test_pred_global,"test_predictions_item":test_pred_item,"final_recommender":final_recommender,"full_recommender":final_recommender,
+        "recommendation_users":recommendation_users_list,"recommendations":recommendations,"top5":recommendations,
+    }
