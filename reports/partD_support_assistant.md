@@ -2,7 +2,7 @@
 
 ## D1 Prompt-engineered ticket triage
 
-**Scope:** D1 only. The complete Part D report is **not** finished. No retrieval, retrieval-augmented answering, guardrails, answer evaluation, or later Part D tasks are implemented. Parts A–C are unchanged.
+**Scope (D1 section):** D1 ticket triage only. The complete Part D report is **not** finished; D2 retrieval is documented separately below, while retrieval-augmented answering, guardrails, answer evaluation, and D3+ tasks are not implemented. Parts A–C are unchanged.
 
 ### Model versus stub + execution mode
 
@@ -132,5 +132,81 @@ Actual checked-in examples:
 
 - Deterministic keyword matching is not language-model inference; perfect accuracy on this reproducible synthetic 100-ticket sample does **not** establish production accuracy or improved prompting.
 - The source has only synthetic tickets built from repeated base complaints + suffix variations; apparent accuracy can be inflated. Exact-text disjointness between six examples + evaluation does not establish semantic disjointness from base patterns.
-- One reproducible sample of 100 from 600 is not broader production evaluation. No calibration, robustness, bias, safety, retrieval, policy grounding, or live-user testing is performed. No D2+ work or complete Part D claim.
+- One reproducible sample of 100 from 600 is not broader production evaluation. No calibration, robustness, bias, safety, retrieval assessment, policy grounding, or live-user testing is performed in D1. No D3+ work or complete Part D claim.
 - Invalid outputs are counted rather than coerced; a real LM would require monitoring malformed JSON + invalid labels; no such invalid outputs occurred in this deterministic actual run.
+
+## D2 Persistent retrieval index
+
+**Scope:** D2 only. This section covers the corpus, embeddings, chunking, persistent ChromaDB collection, and one metadata-filtered query. D3 retrieval strategies, BM25/hybrid/re-ranking, RAG answer generation, guardrails, and answer evaluation are **not** implemented. Parts A–C and D1 behaviour are unchanged.
+
+### Corpus construction
+
+- Source: `data/help_center.json`; exactly **18** policy documents.
+- The loader validates list shape, exact count, unique `doc_id`, non-empty policy text, documented ID prefix, and that every indexed string contains both the exact ID and the exact text.
+- Source order is preserved; the source JSON is never written (SHA-256 checked before/after the build).
+- Indexed string format: **`<doc_id>: <text>`**. For example, `ZPOL-GC-04: Gift cards are valid for 12 months from the date of purchase and cannot be exchanged for cash.` The policy ID is part of the searchable text because customers quote identifiers.
+- Category metadata is derived from the documented ID prefix:
+
+| prefix | category | documents |
+|---|---|---|
+| `RF` | `refund` | `ZPOL-RF-01`, `ZPOL-RF-02`, `ZPOL-RF-03` |
+| `DL` | `delivery_delay` | `ZPOL-DL-01`, `ZPOL-DL-02` |
+| `PY` | `payment` | `ZPOL-PY-01`, `ZPOL-PY-02` |
+| `AC` | `account` | `ZPOL-AC-01`, `ZPOL-AC-02` |
+| `QL` | `food_quality` | `ZPOL-QL-01`, `ZPOL-QL-02` |
+| `PR` | `promotion` | `ZPOL-PR-01`, `ZPOL-PR-02` |
+| `SF` | `safety` | `ZPOL-SF-01`, `ZPOL-SF-02` |
+| `GC` | `gift_card` | `ZPOL-GC-04` |
+| `RP` | `restaurant_partner` | `ZPOL-RP-07`, `ZPOL-RP-09` |
+
+### Embedding model / fallback
+
+- **TF-IDF fallback, not a sentence-embedding model.** No `all-MiniLM-L6-v2` or other sentence-embedding model was cached locally; no model download, paid API, key, credential, or hosted service is used. Only about 0.48 GiB physical memory was available at build time. The brief explicitly permits TF-IDF vectors with cosine similarity as the dense stand-in.
+- Backend: scikit-learn `TfidfVectorizer` with lowercase text, L2 normalisation, smoothed IDF, sublinear TF, word unigrams + bigrams, and token pattern `(?u)\b\w+\b`. The same fitted vectorizer embeds every document/chunk and every query.
+- Actual embedding dimension (vocabulary size): **526**.
+- Actual count: **18** embeddings, one per chunk/document. Dimensions are consistent, all values are finite, and there are no NaN or infinite values.
+- Normalisation: every embedding has unit L2 length; the maximum absolute deviation from 1.0 is **1.11e-16**, well inside the required **1e-6** tolerance.
+- The fitted vectorizer is persisted as `chroma_store/tfidf_vectorizer.joblib`, which is a generated Git-ignored artifact.
+
+### Chunking and measured lengths
+
+- Splitter: a small, tested recursive character splitter equivalent, chunk size **300**, overlap 0, separators `\n\n`, `\n`, `. `, space, then a hard character split. The installed `langchain_text_splitters` package cannot be imported in this environment because its `sentence_transformers` → `transformers` → TensorFlow chain fails against NumPy 2.4.4; the tested equivalent avoids that broken import and uses no network.
+- Actual maximum policy-text length: **130 characters** (`ZPOL-RF-02`).
+- Actual maximum indexed-string length: **142 characters** (`ZPOL-RF-02`).
+- Chunks produced: **18**. Every policy remains exactly **one chunk**; longest chunk is **142 characters**.
+- Why splitting would damage these policies: each policy is a short, self-contained statement. A smaller chunk would separate the policy ID from the clause it identifies, break the `"<doc_id>: <text>"` relationship, and leave partial clauses without standalone meaning. One document = one chunk keeps the searchable identifier and the complete policy together.
+
+### ChromaDB configuration and persistence
+
+- Installed `chromadb==1.5.9`; a persistent local client (`chromadb.PersistentClient`) is used with anonymised telemetry disabled.
+- Collection name: **`zomato_help_center`**.
+- Distance metric is explicitly configured, not left at Chroma's default: `configuration={"hnsw": {"space": "cosine"}}`.
+- Record metadata contains at least `{"category": <category>}`, plus `doc_id`, `chunk_index`, and `chunk_count`; collection metadata records the backend, dimension, and chunk size.
+- Persistence location: `chroma_store/` at the repository root. `.gitignore` already ignores `chroma_store/`, so the generated database is not committed; the rebuild script is committed.
+- Collection count after build: **18**; IDs are unique and aligned with the source chunks.
+- Chroma returns a **distance**, so cosine similarity is computed as **`1 - distance`**. Tests independently recompute cosine similarity from the stored vectors and verify the conversion.
+
+### Metadata-filtered query
+
+Rebuild/reopen command: `python -m scripts.partD_build_index`.
+
+- Query: `My order was cancelled before the restaurant accepted it, when will I get my refund?`
+- Metadata filter: `{"category": "refund"}`.
+
+| doc_id | category | distance | similarity |
+|---|---|---:|---:|
+| `ZPOL-RF-02` | `refund` | 0.675069 | 0.324931 |
+| `ZPOL-RF-03` | `refund` | 0.866599 | 0.133401 |
+| `ZPOL-RF-01` | `refund` | 0.944934 | 0.055066 |
+
+- All returned records are refund policies; no other category leaked through the filter.
+- After closing the client and reopening the same directory with a **new** persistent client, the count is **18**, dimension is **526**, the top document is **ZPOL-RF-02**, and the query succeeds.
+- Collection count equals the source chunk count: **18**.
+
+### Limitations
+
+- TF-IDF is lexical, not a sentence-embedding model. It does not capture synonymy or semantics as a trained embedding model would; the refund query above is a demonstration, not a retrieval-quality evaluation.
+- D2 demonstrates only one metadata-filtered query. The 16-question comparison of dense/BM25/hybrid/re-ranked retrievers, Hit Rate/MRR, RAG answering, guardrails, and answer evaluation belong to D3+ and are not implemented.
+- The corpus is 18 synthetic policy documents. No production corpus, scale, concurrency, sharding, or hosted vector store is tested.
+- The source JSON is immutable, but the Chroma database and vectorizer are local generated artifacts; another machine must rerun the build script.
+- No D3+ work or complete Part D claim is made.

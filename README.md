@@ -94,4 +94,24 @@ $env:PYTHONPATH='.'
 python -m scripts.partD_d1_triage
 ```
 
-Results + limitations: `reports/partD_support_assistant.md`, D1 only; no retrieval, RAG, guardrails, or later Part D tasks. Actual D1 results in this checkout: zero-shot accuracy `1.000000`, invalid-output rate `0.000000`, per-class precision/recall `1.000000`, diagonal 6x6 confusion matrix; few-shot metrics are identical. These are deterministic-stub results on synthetic data, not model-based production performance.
+Results + limitations: `reports/partD_support_assistant.md`, D1 section only; D2 retrieval is documented below; RAG, guardrails, and D3+ tasks remain unimplemented. Actual D1 results in this checkout: zero-shot accuracy `1.000000`, invalid-output rate `0.000000`, per-class precision/recall `1.000000`, diagonal 6x6 confusion matrix; few-shot metrics are identical. These are deterministic-stub results on synthetic data, not model-based production performance.
+
+## Part D D2 persistent retrieval index
+
+D2 builds the retrieval corpus from the 18 `data/help_center.json` policies, indexing each as exactly `<doc_id>: <text>` so policy IDs are searchable. Category metadata is derived from the policy prefix and distinguishes `refund`, `delivery_delay`, `payment`, `account`, `food_quality`, `promotion`, `safety`, `gift_card`, and `restaurant_partner`.
+
+**Embedding model/fallback:** no sentence-embedding model is cached locally and D2 downloads none; the brief's permitted **TF-IDF fallback** is used (scikit-learn `TfidfVectorizer`, word 1-2 grams, L2-normalised, 526 dimensions). It is not a sentence-embedding model. All 18 vectors have unit L2 length (maximum deviation `1.11e-16`), are finite, and share the same dimension. The same fitted vectorizer embeds documents and queries.
+
+**Index:** persistent ChromaDB `1.5.9` collection `zomato_help_center` under `chroma_store/` (Git-ignored), explicitly created with `configuration={"hnsw": {"space": "cosine"}}`, metadata containing `category` (plus doc_id/chunk metadata), and 18 records. Chroma distances are converted with `similarity = 1 - distance`.
+
+**Chunking:** recursive character splitter, chunk size 300. Actual maximum policy text is 130 characters and maximum indexed string is 142 characters, so all 18 policies remain one chunk each.
+
+**Measured result:** a refund-filtered demonstration query returns `ZPOL-RF-02` first (distance `0.675069`, similarity `0.324931`), then `ZPOL-RF-03` and `ZPOL-RF-01`; reopening the persisted collection returns 18 records and the same top document.
+
+Reproduce from repository root:
+
+```powershell
+python -m scripts.partD_build_index
+```
+
+The script rebuilds the collection deterministically and prints the collection name/count, backend, dimension, measured lengths, chunk count, and filtered query results. It does not implement D3+ retrieval strategies, RAG, guardrails, or answer evaluation. Details and limitations: `reports/partD_support_assistant.md`, D2 section.
