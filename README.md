@@ -115,3 +115,19 @@ python -m scripts.partD_build_index
 ```
 
 The script rebuilds the collection deterministically and prints the collection name/count, backend, dimension, measured lengths, chunk count, and filtered query results. It does not implement D3+ retrieval strategies, RAG, guardrails, or answer evaluation. Details and limitations: `reports/partD_support_assistant.md`, D2 section.
+
+## Part D D3 retrieval strategies and measurement
+
+D3 compares four retrievers on all 16 `data/golden_set.json` questions against the 18-policy corpus (expected `doc_id` per question): (a) dense TF-IDF cosine (D2 fallback, not a sentence-embedding model), (b) BM25 keyword retrieval, (c) hybrid RRF (`score = 1/(k + dense_rank) + 1/(k + bm25_rank)`, **k=60**), and (d) hybrid + cross-encoder reranking.
+
+**Models/fallbacks:** dense reuses the D2 TF-IDF cosine stand-in (no sentence-embedding model cached/downloaded). BM25 is a small in-repo BM25Okapi-style implementation (term frequency, IDF, document-length normalisation) with required tokenisation `re.findall(r"[a-z0-9]+", text.lower())` (so `ZPOL-GC-04` -> `zpol`, `gc`, `04`); positive scores only, top 10, deterministic tie-break. No `rank_bm25` package is installed. No local cross-encoder model was cached/runnable (sentence_transformers import path broken by TensorFlow+NumPy 2.4.4 mismatch; no HF model cache), so **retriever (d) is identical to (c)** and this is documented (no reranking performed).
+
+**Actual metrics (16 questions):** dense Hit@3 0.8125 (13/16), MRR 0.643229; BM25 Hit@3 0.7500 (12/16), MRR 0.622396; hybrid RRF Hit@3 0.8125 (13/16), MRR 0.653646; hybrid+CE identical to hybrid. Two concrete misses: Q05 (`ZPOL-DL-02`, picking up calls vs rider cannot be reached) and Q10 (`ZPOL-QL-01`, dal spoiled/complain vs quality-complaint wording) are vocabulary mismatch; no retriever fixes them.
+
+Reproduce from repository root:
+
+```powershell
+python -m scripts.partD_d3_retrieval
+```
+
+D3 only; no D4/D5/D6 guardrails, RAG answering, or answer evaluation. Details: `reports/partD_support_assistant.md`, D3 section.

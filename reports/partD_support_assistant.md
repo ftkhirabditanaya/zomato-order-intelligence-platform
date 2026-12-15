@@ -210,3 +210,95 @@ Rebuild/reopen command: `python -m scripts.partD_build_index`.
 - The corpus is 18 synthetic policy documents. No production corpus, scale, concurrency, sharding, or hosted vector store is tested.
 - The source JSON is immutable, but the Chroma database and vectorizer are local generated artifacts; another machine must rerun the build script.
 - No D3+ work or complete Part D claim is made.
+
+## D3: Retrieval Strategies and Measurement Retrieval Strategies and Measurement
+
+## Objective
+
+Compare four retrieval strategies on the 18-policy help-centre corpus using the 16-question golden set. The goal is to measure which strategy ranks the expected policy highest and to explain concrete failures from the actual measured rankings.
+
+## Retrieval strategies
+
+1. **Dense retrieval (TF-IDF cosine stand-in).** Reuses the D2 TF-IDF vectorizer/embedder over the exact indexed strings `"<doc_id>: <text>"`. Query/document cosine similarity is used for ranking (top 10). This is **not** a semantic sentence-embedding model. Out-of-vocabulary queries produce a zero similarity vector (no lexical signal) rather than an error.
+2. **BM25 keyword retrieval.** Custom BM25Okapi-style scoring over the same indexed strings. Tokenisation is `re.findall(r"[a-z0-9]+", text.lower())` (so `ZPOL-GC-04` -> `["zpol", "gc", "04"]`). Uses term frequency, inverse document frequency, and document-length normalisation (`k1=1.5`, `b=0.75`). Only documents with positive BM25 scores are returned; ranking is score desc, then doc_id asc; top 10.
+3. **Hybrid Reciprocal Rank Fusion (RRF).** Fuses dense top-10 and BM25 top-10 with `score = 1/(k + dense_rank) + 1/(k + bm25_rank)`, `k=60`. Documents present in only one ranking contribute only that ranking's term; missing-side rank is not fabricated. Deterministic tie-break: fused score desc, then doc_id asc; top 10.
+4. **Hybrid + cross-encoder reranking.** Intended to rerank the hybrid top-10 candidates with a local cross-encoder while preserving the candidate set. **Fallback used:** No local cross-encoder was available or runnable in this environment (no cached model; sentence_transformers import path is broken by the TensorFlow+NumPy 2.4.4 mismatch). Retriever (d) is identical to (c); no reranking was performed.
+
+## Actual backends / fallbacks
+
+- Dense backend: `tfidf_cosine_fallback`. D2 TF-IDF cosine stand-in reused (scikit-learn TfidfVectorizer, word 1-2 grams, L2-normalised). Not a semantic sentence-embedding model: no sentence-embedding model is cached locally and none was downloaded.
+- BM25: in-repo BM25Okapi-style implementation (no `rank_bm25` package installed); tokeniser `re.findall(r"[a-z0-9]+", text.lower())`.
+- RRF: `k=60` (exact).
+- Cross-encoder: `None`. No local cross-encoder was available or runnable in this environment (no cached model; sentence_transformers import path is broken by the TensorFlow+NumPy 2.4.4 mismatch). Retriever (d) is identical to (c); no reranking was performed.
+
+## 16-question rank table
+
+Ranks are 1-based positions of the expected document within the top 10; `miss` means the expected document was not returned in the top 10.
+
+| Q | Question | Expected | Dense (TF-IDF cosine) | BM25 | Hybrid RRF (k=60) | Hybrid + cross-encoder |
+|---|---|---|---:|---:|---:|---:|
+| Q01 | I never received the paneer roll I paid for, can I get compensated? | `ZPOL-RF-01` | 8 | 8 | 8 | 8 |
+| Q02 | How long until my cancelled order's money comes back? | `ZPOL-RF-02` | 3 | 3 | 3 | 3 |
+| Q03 | The restaurant already started cooking and I cancelled, what do I get back? | `ZPOL-RF-03` | 3 | 1 | 2 | 2 |
+| Q04 | My food came 40 minutes later than promised, do I get anything? | `ZPOL-DL-01` | 1 | 1 | 1 | 1 |
+| Q05 | The delivery partner is not picking up calls | `ZPOL-DL-02` | miss | miss | miss | miss |
+| Q06 | UPI debited my bank but there is no order in the app | `ZPOL-PY-01` | 2 | 1 | 1 | 1 |
+| Q07 | Can I pay cash for a 4,500 rupee party order? | `ZPOL-PY-02` | 1 | 2 | 2 | 2 |
+| Q08 | I want all my personal data erased | `ZPOL-AC-01` | 1 | miss | 1 | 1 |
+| Q09 | How can I change the mobile number linked to my profile? | `ZPOL-AC-02` | 1 | 1 | 1 | 1 |
+| Q10 | The dal was spoiled, until when can I complain? | `ZPOL-QL-01` | miss | miss | miss | miss |
+| Q11 | I am allergic to peanuts, can the kitchen be told? | `ZPOL-QL-02` | 2 | 2 | 2 | 2 |
+| Q12 | I have two coupon codes, can both be applied to one order? | `ZPOL-PR-01` | 1 | 1 | 1 | 1 |
+| Q13 | What does ZPOL-GC-04 say? | `ZPOL-GC-04` | 1 | 1 | 1 | 1 |
+| Q14 | Which form is used for ZF-330 disputes? | `ZPOL-RP-07` | 1 | 1 | 1 | 1 |
+| Q15 | On which weekday do partners receive payouts? | `ZPOL-RP-09` | 2 | 2 | 2 | 2 |
+| Q16 | Do Gold members pay delivery fee on a 250 rupee order from a restaurant 3 km away? | `ZPOL-PR-02` | 1 | 1 | 1 | 1 |
+
+## Metrics
+
+Hit Rate@3 is the fraction of the 16 questions whose expected document appears at rank 1-3. MRR is the mean of `1/rank` over all 16 questions (miss contributes 0).
+
+| Retriever | Hit Rate@3 | Hits@3 / 16 | MRR |
+|---|---:|---:|---:|
+| dense_tfidf_cosine | 0.812500 (81.25%) | 13/16 | 0.643229 |
+| bm25 | 0.750000 (75.00%) | 12/16 | 0.622396 |
+| hybrid_rrf_k60 | 0.812500 (81.25%) | 13/16 | 0.653646 |
+| hybrid_rrf_then_cross_encoder | 0.812500 (81.25%) | 13/16 | 0.653646 |
+
+## Metric verification (from the table)
+
+- **dense_tfidf_cosine**: Hit@3 ranks in top3 = 13/16 = 0.812500. MRR = (1/8 + 1/3 + 1/3 + 1/1 + 0 + 1/2 + 1/1 + 1/1 + 1/1 + 0 + 1/2 + 1/1 + 1/1 + 1/1 + 1/2 + 1/1)/16 = 0.643229.
+- **bm25**: Hit@3 ranks in top3 = 12/16 = 0.750000. MRR = (1/8 + 1/3 + 1/1 + 1/1 + 0 + 1/1 + 1/2 + 0 + 1/1 + 0 + 1/2 + 1/1 + 1/1 + 1/1 + 1/2 + 1/1)/16 = 0.622396.
+- **hybrid_rrf_k60**: Hit@3 ranks in top3 = 13/16 = 0.812500. MRR = (1/8 + 1/3 + 1/2 + 1/1 + 0 + 1/1 + 1/2 + 1/1 + 1/1 + 0 + 1/2 + 1/1 + 1/1 + 1/1 + 1/2 + 1/1)/16 = 0.653646.
+- **hybrid_rrf_then_cross_encoder**: Hit@3 ranks in top3 = 13/16 = 0.812500. MRR = (1/8 + 1/3 + 1/2 + 1/1 + 0 + 1/1 + 1/2 + 1/1 + 1/1 + 0 + 1/2 + 1/1 + 1/1 + 1/1 + 1/2 + 1/1)/16 = 0.653646.
+
+## Failure analysis (evidence-based)
+
+### Q05 ù expected `ZPOL-DL-02` (ranks: dense=miss, BM25=miss, hybrid=miss, hybrid+CE=miss)
+
+- **Expected document:** `ZPOL-DL-02` ù rider unreachable for 10 minutes; support attempts reassignment or cancellation with refund.
+- **Observed result:** The expected document is absent from all four top-10 lists. Dense/BM25 surface `ZPOL-DL-01` (delay compensation) and unrelated policies because the query contains generic delivery words but not the policy's key terms.
+- **Why it failed:** Vocabulary mismatch / missing exact term. The question says ôdelivery partner is not picking up callsö; the policy says ôrider cannot be reachedö. There is little lexical overlap (`delivery` appears, but the key signals `picking up calls`/`reached`/`reassignment` are not shared), and TF-IDF has no semantic synonymy.
+- **Which retriever fixes it:** None. (d) is identical to (c) because no cross-encoder was available; even a reranker could not help because the expected document is not in the hybrid top 10 candidate set.
+- **What could help:** Query rewriting/expansion (e.g., add ôrider unreachable reassignment cancel refundö), an alias/synonym list, or a true semantic embedding model / cross-encoder with the candidate pool widened.
+
+### Q10 ù expected `ZPOL-QL-01` (ranks: dense=miss, BM25=miss, hybrid=miss, hybrid+CE=miss)
+
+- **Expected document:** `ZPOL-QL-01` ù quality complaints (spoiled, undercooked, foreign object) accepted within 2 hours with photo evidence.
+- **Observed result:** The expected document is absent from all four top-10 lists. Retrieved results are dominated by refund/cancellation/payment docs that share generic words; the expected quality policy is not surfaced.
+- **Why it failed:** Vocabulary mismatch. The question uses ôdal was spoiled, until when can I complain?ö; the policy uses ôquality complaintsö and lists ôspoiledö but the queryÆs strongest tokens (`dal`, `complain`) do not appear in the policy text and the key evidence/time-window terms are not lexically aligned.
+- **Which retriever fixes it:** None. Hybrid/RRF cannot recover a document missed by both base rankers; (d) is identical to (c).
+- **What could help:** Query rewriting to include ôquality complaint spoiled photo 2 hoursö, synonym expansion, or semantic retrieval/reranking over a larger candidate pool.
+
+### Additional low-ranked case (for context)
+
+- **Q01 (`ZPOL-RF-01`, dense=8, BM25=8, hybrid=8, hybrid+CE=8):** ôpaneer roll ... compensatedö mismatches the policyÆs ôwrong or missing items / refunds ... within 24 hours / photo of the delivered itemö. The query lacks the policy's key terms (`wrong`, `missing`, `photo`, `24 hours`) and uses ôcompensatedö not present in the policy. A query rewrite or semantic model could help; current lexical methods rank it outside top 3.
+- **Q08 (`ZPOL-AC-01`, dense=1, BM25=miss, hybrid=1, hybrid+CE=1):** every query token is out of the TF-IDF vocabulary, so dense similarity is zero for all documents and deterministic doc_id tie-breaking places `ZPOL-AC-01` first; this is an artefact of tie-breaking, not semantic matching. BM25 correctly returns no positive-scoring document. This shows why lexical metrics need qualitative inspection.
+
+## Interpretation and limitations
+
+- Dense TF-IDF and BM25 are lexical baselines; they work well when the question shares policy tokens/IDs (e.g., Q13/Q14) but fail on paraphrases (Q05/Q10).
+- Hybrid RRF improves/ stabilises some borderline cases (e.g., Q03 moves to rank 2) but cannot surface documents absent from both base top-10 lists.
+- Retriever (d) is **identical to (c)** because no local cross-encoder was available/runnable; this is an environment limitation, not a measured reranking improvement.
+- Small corpus (18 docs) and 16 golden questions mean metrics are directional, not statistically robust. Q08 is a tie-break artefact (OOV query) and should not be read as strong dense retrieval.
+- No D4 guardrails, RAG answering, or answer evaluation is implemented.
