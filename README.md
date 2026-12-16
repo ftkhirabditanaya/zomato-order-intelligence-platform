@@ -77,6 +77,15 @@ Part A generated outputs are `data/train.csv`, `data/test.csv`, `data/train_impu
 
 See `docs/requirements_checklist.md` for every PDF requirement and `docs/progress_checklist.md` for actual status. No plots, screenshots, PDFs, notebooks, audio, video, or other prohibited artifacts are required or committed. No external repository, hosted app, dashboard, or shared-drive link is used.
 
+## Part D D4 Grounded Answers and Similarity Guardrail
+- D4 implementation: `app/grounded_answers.py` reuses the best D3 retriever (Hybrid RRF, k=60, highest measured MRR 0.653646 / Hit@3 0.8125) and the persisted D2 Chroma cosine collection for the similarity guardrail.
+- Prompt: `prompts/rag_answer.txt` (role: policy assistant; exact instruction: `Answer only using the context below. If the answer is not in the context, say you do not know`; includes retrieved policy context and user question).
+- Out-of-scope questions: `data/oos_questions.json` (8 questions: 4 near-domain, 4 far-domain), not answerable by the 18-policy corpus.
+- Guardrail: top dense cosine similarity is read from the persisted D2 Chroma collection (`chroma_store`) as `1 - distance`. If similarity `< threshold`, return exactly `I don't have information about that. Please contact support.` and do not generate. If `>= threshold`, retrieve with Hybrid RRF and generate a grounded answer.
+- Answer generation backend (actual): deterministic stub returning the top retrieved policy text verbatim (no local generative LLM/model available; no external hosted inference/API/key). This is disclosed as a stub, not an LLM.
+- Threshold sweep: evaluates `0.25, 0.30, 0.35, 0.40, 0.45, 0.50` over 16 golden + 8 OOS questions; selects highest combined correct-behaviour rate (tie-break: lower threshold). Measured selection: `0.25` (13/24).
+- Reproduction: `python scripts/partD_d4_grounded_answers.py --report reports/d4_grounded_answers_report.md --json-out reports/d4_grounded_answers_summary.json`
+
 ## Model safety
 
 Saved scikit-learn/XGBoost artifacts must be loaded only from a trusted local repository. **Never load `.joblib`, `.pkl`, or `.pt` from an untrusted source.** Runtime prediction logs never contain raw request bodies, personal data, secrets, or keys.

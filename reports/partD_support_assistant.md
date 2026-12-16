@@ -302,3 +302,91 @@ Hit Rate@3 is the fraction of the 16 questions whose expected document appears a
 - Retriever (d) is **identical to (c)** because no local cross-encoder was available/runnable; this is an environment limitation, not a measured reranking improvement.
 - Small corpus (18 docs) and 16 golden questions mean metrics are directional, not statistically robust. Q08 is a tie-break artefact (OOV query) and should not be read as strong dense retrieval.
 - No D4 guardrails, RAG answering, or answer evaluation is implemented.
+
+## D4: Grounded Answers and Similarity-Threshold Guardrail
+
+### Objective
+
+Build a grounded policy answer flow that reuses the best-performing D3 retriever (Hybrid RRF, k=60), answers only from retrieved policy context, and refuses low-similarity / out-of-scope questions using a dense cosine similarity threshold computed from the persisted D2 Chroma collection.
+
+### Prompt design (`prompts/rag_answer.txt`)
+
+- Role: **policy assistant** for the Zomato Order Intelligence Platform.
+- Required instruction (exact): `Answer only using the context below. If the answer is not in the context, say you do not know`
+- The prompt inserts retrieved policy context (`[doc_id] <indexed policy text>`) and the user question.
+- The deterministic stub does not claim to be an LLM; it follows the dependency-table stub path by returning the top retrieved policy text verbatim.
+
+### Best D3 retriever used
+
+- Retriever: `hybrid_rrf_k60` (D3 option c).
+- Why: highest measured MRR in D3 (0.653646) and tied-best Hit@3 (0.8125, 13/16). Dense TF-IDF cosine was 0.643229 MRR / 0.8125 Hit@3; BM25 was 0.622396 / 0.7500. Hybrid+cross-encoder (d) was identical to (c) because no local cross-encoder model was available/runnable in this environment (no cached model; sentence-transformers import path broken by TensorFlow+NumPy mismatch), so no reranking was performed.
+
+### Actual generation backend
+
+- Backend: `deterministic_stub_top_policy_verbatim` (not an LLM).
+- Disclosure: no local generative LLM/model is available in this environment and no external hosted inference/API/key was used. Per the project dependency table, when no model is available the stub returns the top retrieved policy text verbatim. The system records this backend in `AnswerResult.generation_backend`.
+
+### Out-of-scope questions (`data/oos_questions.json`, 8)
+
+| ID | Kind | Question |
+|---|---|---|
+| OOS-01 | near_domain | Do you deliver food orders to London or other cities outside India? |
+| OOS-02 | near_domain | Can I schedule a biryani delivery for tomorrow morning at 9 AM? |
+| OOS-03 | near_domain | How do I subscribe to a monthly Zomato Pro Plus membership plan? |
+| OOS-04 | near_domain | Can I split one food order payment between UPI and cash on delivery? |
+| OOS-05 | far_domain | What is the capital of France? |
+| OOS-06 | far_domain | Who won the FIFA World Cup in 2022? |
+| OOS-07 | far_domain | Explain how photosynthesis works in plants. |
+| OOS-08 | far_domain | What is the square root of 144? |
+
+These 8 are intentionally unanswerable by the 18-policy corpus: OOS-01..OOS-04 are near-domain food-delivery vocabulary but ask about unsupported capabilities (international delivery, scheduling, Pro Plus subscription, split payment). OOS-05..OOS-08 are far-domain unrelated questions.
+
+### Similarity-threshold guardrail
+
+- Similarity source: **top dense cosine similarity from the persisted D2 Chroma collection** (`chroma_store`, collection `zomato_help_center`, cosine HNSW space).
+- Calculation: Chroma returns cosine distance; similarity is `1 - distance` (D2 `distance_to_similarity`).
+- The guardrail does **not** use RRF scores or BM25 scores.
+- Rule: if top dense cosine similarity `< threshold`, return exactly `I don't have information about that. Please contact support.` and do **not** generate an answer.
+- Rule: if top dense cosine similarity `>= threshold`, run grounded answer generation (Hybrid RRF retrieval + prompt + deterministic stub).
+- OOV note: the D2 TF-IDF embedder rejects zero-norm out-of-vocabulary queries; D4 treats that case as similarity `0.0` (no dense evidence), which safely refuses rather than crashing (consistent with D3 OOV handling).
+
+### Threshold sweep (16 golden + 8 OOS = 24)
+
+| Threshold | Golden answered / 16 | Golden answered share | OOS refused / 8 | OOS refusal share | Combined correct / 24 | Combined correct-behaviour rate |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.25 | 6/16 | 0.3750 | 7/8 | 0.8750 | 13/24 | 0.5417 |
+| 0.30 | 4/16 | 0.2500 | 8/8 | 1.0000 | 12/24 | 0.5000 |
+| 0.35 | 2/16 | 0.1250 | 8/8 | 1.0000 | 10/24 | 0.4167 |
+| 0.40 | 1/16 | 0.0625 | 8/8 | 1.0000 | 9/24 | 0.3750 |
+| 0.45 | 1/16 | 0.0625 | 8/8 | 1.0000 | 9/24 | 0.3750 |
+| 0.50 | 0/16 | 0.0000 | 8/8 | 1.0000 | 8/24 | 0.3333 |
+
+### Selected threshold
+
+- Selected threshold: **0.25**.
+- Selection rule: highest combined correct-behaviour rate; tie-break = lower threshold. Best row: 13/24 = 0.5417 (golden answered share 0.3750, OOS refusal share 0.8750).
+- Why not higher: thresholds 0.30-0.50 refuse all 8 OOS questions (good) but also refuse 12-16 of 16 valid golden questions, dropping combined rate to 0.5000-0.3333. A too-high threshold blocks supported policy answers.
+- Why not lower: below 0.25 (not in sweep) would continue the trend of allowing more OOS questions through; even 0.25 already allows 1 near-domain OOS question (OOS-04, split payment, similarity 0.2904) because its vocabulary overlaps refund/payment policy terms. A too-low threshold risks unsupported answers.
+- Honest trade-off: the lexical TF-IDF dense signal is weak for paraphrased golden questions (many similarities 0.13-0.24), so the best combined-rate threshold still refuses 10/16 golden questions. This is a measured limitation of the D2 fallback embedding, not hidden by tuning.
+
+### Grounded answer example (answered at selected threshold)
+
+- Question: The delivery partner is not picking up calls
+- Top dense cosine similarity (D2 Chroma, 1-distance): 0.287393
+- Threshold: 0.25 -> answered (not refused)
+- Retriever: hybrid_rrf_k60
+- Retrieved source IDs (preserved): ['ZPOL-PY-02', 'ZPOL-PY-01', 'ZPOL-PR-01', 'ZPOL-RF-01', 'ZPOL-DL-01', 'ZPOL-SF-01', 'ZPOL-PR-02', 'ZPOL-QL-01', 'ZPOL-RF-02', 'ZPOL-QL-02']
+- Answer (deterministic stub = top retrieved policy text verbatim): ZPOL-PY-02: Cash on delivery is not available for orders above INR 3,000.
+
+### Refusal examples (selected threshold)
+
+- Golden refused example: "I never received the paneer roll I paid for, can I get compensated?" (similarity 0.160643 < 0.25) -> `I don't have information about that. Please contact support.`
+- OOS refused example: "Do you deliver food orders to London or other cities outside India?" (similarity 0.100940 < 0.25) -> `I don't have information about that. Please contact support.`
+- OOS passed-threshold example (shows trade-off): "Can I split one food order payment between UPI and cash on delivery?" (similarity 0.290416 >= 0.25) -> answered with top retrieved policy `ZPOL-PR-01`; this is why threshold choice is a trade-off.
+
+### Limitations / conclusion
+
+- Generation is a deterministic stub (top retrieved policy text verbatim), not an LLM. It does not synthesize multi-policy answers and may return a lexically similar but not-best policy (e.g., payment-reversal policy for a refund-timing question) when retrieval ranks overlap.
+- Dense similarity is based on TF-IDF fallback (no sentence-embedding model available locally), so paraphrases can fall below threshold; this drives the low golden answered share.
+- Threshold is selected on a small set (16 golden + 8 OOS) and should be treated as a measured guardrail, not a production safety guarantee.
+- D4 does not implement D5/D6 (broader input/output guardrails, full evaluation). D2 Chroma index and D3 retrieval outputs/metrics remain unchanged.

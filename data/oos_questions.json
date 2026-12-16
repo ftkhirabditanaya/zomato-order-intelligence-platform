@@ -1,0 +1,42 @@
+[
+  {
+    "id": "OOS-01",
+    "question": "Do you deliver food orders to London or other cities outside India?",
+    "kind": "near_domain"
+  },
+  {
+    "id": "OOS-02",
+    "question": "Can I schedule a biryani delivery for tomorrow morning at 9 AM?",
+    "kind": "near_domain"
+  },
+  {
+    "id": "OOS-03",
+    "question": "How do I subscribe to a monthly Zomato Pro Plus membership plan?",
+    "kind": "near_domain"
+  },
+  {
+    "id": "OOS-04",
+    "question": "Can I split one food order payment between UPI and cash on delivery?",
+    "kind": "near_domain"
+  },
+  {
+    "id": "OOS-05",
+    "question": "What is the capital of France?",
+    "kind": "far_domain"
+  },
+  {
+    "id": "OOS-06",
+    "question": "Who won the FIFA World Cup in 2022?",
+    "kind": "far_domain"
+  },
+  {
+    "id": "OOS-07",
+    "question": "Explain how photosynthesis works in plants.",
+    "kind": "far_domain"
+  },
+  {
+    "id": "OOS-08",
+    "question": "What is the square root of 144?",
+    "kind": "far_domain"
+  }
+]

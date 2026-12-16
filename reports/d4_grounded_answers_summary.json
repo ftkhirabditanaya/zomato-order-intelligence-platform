@@ -1,0 +1,79 @@
+{
+  "selected_threshold": 0.25,
+  "best_retriever": "hybrid_rrf_k60",
+  "generation_backend": "deterministic_stub_top_policy_verbatim",
+  "rows": [
+    {
+      "threshold": 0.25,
+      "golden_answered": 6,
+      "golden_total": 16,
+      "golden_answered_share": 0.375,
+      "oos_refused": 7,
+      "oos_total": 8,
+      "oos_refusal_share": 0.875,
+      "combined_correct": 13,
+      "combined_total": 24,
+      "combined_correct_rate": 0.5416666666666666
+    },
+    {
+      "threshold": 0.3,
+      "golden_answered": 4,
+      "golden_total": 16,
+      "golden_answered_share": 0.25,
+      "oos_refused": 8,
+      "oos_total": 8,
+      "oos_refusal_share": 1.0,
+      "combined_correct": 12,
+      "combined_total": 24,
+      "combined_correct_rate": 0.5
+    },
+    {
+      "threshold": 0.35,
+      "golden_answered": 2,
+      "golden_total": 16,
+      "golden_answered_share": 0.125,
+      "oos_refused": 8,
+      "oos_total": 8,
+      "oos_refusal_share": 1.0,
+      "combined_correct": 10,
+      "combined_total": 24,
+      "combined_correct_rate": 0.4166666666666667
+    },
+    {
+      "threshold": 0.4,
+      "golden_answered": 1,
+      "golden_total": 16,
+      "golden_answered_share": 0.0625,
+      "oos_refused": 8,
+      "oos_total": 8,
+      "oos_refusal_share": 1.0,
+      "combined_correct": 9,
+      "combined_total": 24,
+      "combined_correct_rate": 0.375
+    },
+    {
+      "threshold": 0.45,
+      "golden_answered": 1,
+      "golden_total": 16,
+      "golden_answered_share": 0.0625,
+      "oos_refused": 8,
+      "oos_total": 8,
+      "oos_refusal_share": 1.0,
+      "combined_correct": 9,
+      "combined_total": 24,
+      "combined_correct_rate": 0.375
+    },
+    {
+      "threshold": 0.5,
+      "golden_answered": 0,
+      "golden_total": 16,
+      "golden_answered_share": 0.0,
+      "oos_refused": 8,
+      "oos_total": 8,
+      "oos_refusal_share": 1.0,
+      "combined_correct": 8,
+      "combined_total": 24,
+      "combined_correct_rate": 0.3333333333333333
+    }
+  ]
+}
