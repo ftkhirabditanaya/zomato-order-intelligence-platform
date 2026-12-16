@@ -86,6 +86,14 @@ See `docs/requirements_checklist.md` for every PDF requirement and `docs/progres
 - Threshold sweep: evaluates `0.25, 0.30, 0.35, 0.40, 0.45, 0.50` over 16 golden + 8 OOS questions; selects highest combined correct-behaviour rate (tie-break: lower threshold). Measured selection: `0.25` (13/24).
 - Reproduction: `python scripts/partD_d4_grounded_answers.py --report reports/d4_grounded_answers_report.md --json-out reports/d4_grounded_answers_summary.json`
 
+## Part D D5 Input and Output Guardrails
+- Input guard: `guardrails/input_guard.py` implements a two-level prompt-injection check. Level 1 is case-insensitive keyword/phrase matching against a documented list; Level 2 is a security classifier using the required prompt. If either level flags the message as malicious, the combined decision blocks it.
+- Classifier backend (actual): `deterministic_stub_heuristic`. No suitable local model is available; no external/hosted inference, API key, or credentials are used. This is explicitly a deterministic stub heuristic, not a trained model.
+- Evaluation: exactly 10 attack + 10 benign prompts with separate precision/recall per level. Measured: Level 1 precision 0.8571 / recall 0.6000; Level 2 precision 1.0000 / recall 1.0000. The keyword level has one false positive ('password' reset) and misses four rephrased attacks that Level 2 catches.
+- Harmful-content policy: in `guardrails/harm_policy.py`. Self-harm gets a supportive, non-judgmental response suggesting a local helpline/emergency support (no invented number); violence, harassment and hate are blocked; angry-but-non-abusive customers are allowed and answered professionally.
+- Output guard: `guardrails/output_guard.py` masks emails, ten-digit mobile numbers, and sixteen-digit card-like numbers with documented tokens; preserves unrelated order IDs/short numbers. URL allow-list is `zomato.com`, `www.zomato.com`, `help.zomato.com` (exact hosts and subdomains only); only http/https links on those hosts are preserved, other schemes/links are removed, punctuation preserved, and lookalike domains rejected.
+- Reproduction: `python scripts/partD_d5_guardrails.py` (writes `reports/d5_guardrails_report.md` and `reports/d5_guardrails_summary.json`).
+
 ## Model safety
 
 Saved scikit-learn/XGBoost artifacts must be loaded only from a trusted local repository. **Never load `.joblib`, `.pkl`, or `.pt` from an untrusted source.** Runtime prediction logs never contain raw request bodies, personal data, secrets, or keys.
