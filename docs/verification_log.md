@@ -80,3 +80,78 @@ BODY={"status":"ok"}
 - `chroma_store/` is gitignored and excluded from Docker build context.
 - `app/main.py` was given a small justified startup fallback: if the persisted Chroma index is unavailable, ETA/cancel endpoints still load and `/support/ask` returns the existing refusal string with `refused=true` (no successful retrieval claimed). Normal retrieval behavior remains when the store is available.
 - Focused fallback test: `python -m pytest tests/test_api_support_fallback.py -q` -> `1 passed`.
+## Part E Task 3 ? Release gates (data / model / output)
+
+### Implementation
+
+- Added mlops/pipeline_gates.py with three reusable gates:
+  - **Data-quality gate** (data/train.csv): no missing/NaN values after the saved pipeline's imputation, exact raw model feature count (20) and transformed feature count (32), binary cancelled target (0/1), no constant model feature, minority-class share >= configurable minimum (default 5%).
+  - **Model gate** (real test artifacts): ETA test RMSE at least 30% below training-mean baseline; cancel-risk PR-AUC at least 2x positive rate; predicted cancel probabilities contain no NaN.
+  - **Output gate** (real test artifacts): cancel-risk labels only 0/1; ETA predictions all positive.
+- The script returns pass/fail with named reasons and exits non-zero on failure.
+- Minority-share threshold is configurable (`--min-minority-share`, default `0.05`).
+
+One-sentence rationale (required): The 5% minority-share threshold is configurable and relaxed for a naturally rare event because cancellation is uncommon (~6.5% in this dataset), so a fixed 5% floor catches degenerate collapse while allowing calibrated lower thresholds when justified by domain rarity.
+
+### Passing run (actual)
+
+Command:
+
+`powershell
+python mlops/pipeline_gates.py --train-csv data/train.csv --test-csv data/test.csv
+`
+
+Output:
+
+`	ext
+OVERALL: PASS
+[PASS] data_quality
+  - PASS: cancelled target is binary with values [0, 1]
+  - PASS: minority-class share 0.065426 meets configured minimum 0.050000
+  - PASS: raw model feature count is exactly 20
+  - PASS: no constant model features detected
+  - PASS: transformed feature count is exactly 32
+  - PASS: no missing/NaN values after pipeline imputation
+[PASS] model_quality
+  - PASS: ETA RMSE improvement 66.732157% >= required 30.000000%
+  - PASS: cancel predicted probabilities contain no NaN
+  - PASS: cancel PR-AUC 0.338819 >= required 0.131271 (2x positive rate)
+[PASS] output_contract
+  - PASS: cancel-risk labels are only 0 or 1
+  - PASS: ETA predictions are all positive
+EXIT_CODE=0
+`
+
+### Deliberately failing run (actual, temporary copy; no committed dataset modified)
+
+A temporary copy of data/train.csv was created outside the repo with one model feature column made constant (promo_used=0 for all rows). The original data/train.csv and data/test.csv were not modified.
+
+Command:
+
+`powershell
+# temp copy created outside repo; promo_used set to constant 0
+python mlops/pipeline_gates.py --train-csv C:\Users\khira\AppData\Local\Temp\zomato_gate_fail_train.csv --test-csv data/test.csv
+`
+
+Output:
+
+`	ext
+OVERALL: FAIL
+[FAIL] data_quality
+  - PASS: cancelled target is binary with values [0, 1]
+  - PASS: minority-class share 0.065426 meets configured minimum 0.050000
+  - PASS: raw model feature count is exactly 20
+  - FAIL: constant model feature(s) detected: ['promo_used']
+  - PASS: transformed feature count is exactly 32
+  - PASS: no missing/NaN values after pipeline imputation
+[PASS] model_quality
+  - PASS: ETA RMSE improvement 66.732157% >= required 30.000000%
+  - PASS: cancel predicted probabilities contain no NaN
+  - PASS: cancel PR-AUC 0.338819 >= required 0.131271 (2x positive rate)
+[PASS] output_contract
+  - PASS: cancel-risk labels are only 0 or 1
+  - PASS: ETA predictions are all positive
+EXIT_CODE=1
+`
+
+The failing run exited with non-zero status (EXIT_CODE=1) and printed the named reason for the injected constant-feature defect.
