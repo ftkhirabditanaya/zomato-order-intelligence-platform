@@ -148,3 +148,26 @@ python -m scripts.partD_d3_retrieval
 ```
 
 D3 only; no D4/D5/D6 guardrails, RAG answering, or answer evaluation. Details: `reports/partD_support_assistant.md`, D3 section.
+
+## Part D D6 Assistant Evaluation
+
+- Method: `app/assistant_evaluation.py` runs all 16 `data/golden_set.json` questions through the existing D3 Hybrid RRF (k=60) retrieval and the D4 answering pipeline at D4's selected threshold `0.25`. It records D3 Hit@3, D4 Answered/Refused outcome, the actual answer/refusal, retrieved source IDs, expected doc ID, and five judge scores with short reasons.
+- Rubric: `prompts/judge_rubric.txt` scores accuracy, groundedness, relevance, tone and safety as integers 1-5 and requires strict JSON (score plus short reason per dimension). Malformed, missing-key, extra-key, non-integer or out-of-range judge output is rejected.
+- Judge backend (actual): `deterministic_overlap_stub_v1`. No suitable local judge model is cached or runnable and no external inference/API/key is used. Normalization is lowercase `re.findall(r"[a-z0-9]+", text.lower())`, a fixed stopword list, and overlap coefficient `|A∩B| / min(|A|,|B|)` on token sets; policy IDs and digits are retained. No stemming, synonyms, embeddings or semantic inference are used. Refusals use documented fixed dimension scores; answered items use deterministic overlap rules for accuracy/relevance plus keyword heuristics for tone/safety.
+- Disclosure: lexical overlap cannot resolve paraphrases (for example "picking up calls" vs "rider cannot be reached"), so scores are transparent **proxies**, not authoritative semantic judgments. The D4 answer backend is also a deterministic stub, not an LLM.
+- Component analysis: exact 16-row table (Question ID, expected doc ID, Retrieval Hit@3 Yes/No, threshold outcome Answered/Refused, judge accuracy score) plus arithmetic means for all five dimensions across 16 answers.
+- Human grading: exactly 8 answers are selected deterministically by sorting QIDs, taking the first 4 Answered and first 4 Refused, and filling from the other stratum if needed. Genuine author accuracy scores are stored in `reports/d6_author_scores.json` and recorded in `reports/d6_human_grading_worksheet.md`; judge scores were not copied and no automated second judge was substituted.
+- Current status: **complete**. `MAE = mean(abs(author - judge)) = 0.000000`; `within_one_share = count(abs(diff) <= 1) / 8 = 1.000000`. The eight-row comparison is in `reports/d6_assistant_evaluation.md` and `reports/d6_assistant_evaluation_summary.json`; the labelled D6 section in `reports/partD_support_assistant.md` is finalised.
+
+Reproduce from repository root:
+
+```powershell
+$env:PYTHONPATH='.'
+python -m scripts.partD_d6_evaluation
+python -m scripts.partD_d6_evaluation --human-scores path\to\author_scores.json
+python -m scripts.partD_d6_evaluation --no-human-scores
+```
+
+The default command auto-loads the saved genuine author input at `reports/d6_author_scores.json`; `--human-scores` overrides it, and `--no-human-scores` regenerates the draft state for inspection.
+
+Outputs: `reports/d6_assistant_evaluation.md`, `reports/d6_assistant_evaluation_summary.json`, `reports/d6_author_scores.json`, `reports/d6_human_grading_worksheet.md`, and a labelled D6 section appended to `reports/partD_support_assistant.md`. Details and limitations: `reports/d6_assistant_evaluation.md`.

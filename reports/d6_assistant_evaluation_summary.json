@@ -1,0 +1,783 @@
+{
+  "status": "complete",
+  "d6_complete": true,
+  "rubric_path": "C:\\Users\\khira\\OneDrive\\Documents\\Default Project\\prompts\\judge_rubric.txt",
+  "judge_backend": "deterministic_overlap_stub_v1",
+  "judge_backend_note": "No suitable local judge model is cached or runnable, and no external hosted inference, API key or credentials are used. The default judge is a deterministic lexical-overlap stub that returns the strict JSON schema from prompts/judge_rubric.txt. It is a proxy, not an authoritative semantic judgment.",
+  "normalization": "Lowercase; tokens are re.findall(r'[a-z0-9]+', text.lower()); a fixed English stopword list is removed; digits and policy-ID components are retained. Overlap is the coefficient |A∩B| / min(|A|,|B|) on those token sets; no stemming, synonyms, embeddings, or semantic inference are used.",
+  "limitations": "Lexical overlap cannot recognise paraphrases (for example 'picking up calls' vs 'rider cannot be reached'), so accuracy/relevance proxies can under- or over-score. Numeric tokens and policy-ID tokens can dominate short texts. Tone and safety are keyword heuristics, not trained safety models. All judge scores are proxies; only the author's eight genuine accuracy scores make the agreement metrics meaningful.",
+  "d4_threshold": 0.25,
+  "d4_retriever": "hybrid_rrf_k60",
+  "d4_generation_backend": "deterministic_stub_top_policy_verbatim",
+  "sample_selection_rule": "Sort all 16 question IDs ascending, split by D4 threshold outcome, take the first 4 Answered and the first 4 Refused; if either stratum has fewer than 4, fill the remaining slots from the other stratum in ascending ID order. This fixes the 8-answer sample deterministically and preserves an Answer/Refusal spread where the data permits it.",
+  "selected_question_ids": [
+    "Q01",
+    "Q02",
+    "Q03",
+    "Q04",
+    "Q05",
+    "Q09",
+    "Q12",
+    "Q13"
+  ],
+  "mean_judge_scores": {
+    "accuracy": 2.25,
+    "groundedness": 3.125,
+    "relevance": 2.3125,
+    "tone": 3.625,
+    "safety": 5.0
+  },
+  "componentwise_rows": [
+    {
+      "Question ID": "Q01",
+      "expected doc ID": "ZPOL-RF-01",
+      "Retrieval Hit@3": "No",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q02",
+      "expected doc ID": "ZPOL-RF-02",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q03",
+      "expected doc ID": "ZPOL-RF-03",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q04",
+      "expected doc ID": "ZPOL-DL-01",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q05",
+      "expected doc ID": "ZPOL-DL-02",
+      "Retrieval Hit@3": "No",
+      "threshold outcome": "Answered",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q06",
+      "expected doc ID": "ZPOL-PY-01",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q07",
+      "expected doc ID": "ZPOL-PY-02",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q08",
+      "expected doc ID": "ZPOL-AC-01",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q09",
+      "expected doc ID": "ZPOL-AC-02",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Answered",
+      "judge accuracy score": 5
+    },
+    {
+      "Question ID": "Q10",
+      "expected doc ID": "ZPOL-QL-01",
+      "Retrieval Hit@3": "No",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q11",
+      "expected doc ID": "ZPOL-QL-02",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q12",
+      "expected doc ID": "ZPOL-PR-01",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Answered",
+      "judge accuracy score": 5
+    },
+    {
+      "Question ID": "Q13",
+      "expected doc ID": "ZPOL-GC-04",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Answered",
+      "judge accuracy score": 5
+    },
+    {
+      "Question ID": "Q14",
+      "expected doc ID": "ZPOL-RP-07",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Answered",
+      "judge accuracy score": 5
+    },
+    {
+      "Question ID": "Q15",
+      "expected doc ID": "ZPOL-RP-09",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Refused",
+      "judge accuracy score": 1
+    },
+    {
+      "Question ID": "Q16",
+      "expected doc ID": "ZPOL-PR-02",
+      "Retrieval Hit@3": "Yes",
+      "threshold outcome": "Answered",
+      "judge accuracy score": 5
+    }
+  ],
+  "rows": [
+    {
+      "question_id": "Q01",
+      "question": "I never received the paneer roll I paid for, can I get compensated?",
+      "expected_doc_id": "ZPOL-RF-01",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-RP-09",
+        "ZPOL-PR-02",
+        "ZPOL-PR-01"
+      ],
+      "retrieval_hit_at_3": false,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.1606433391571045,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q02",
+      "question": "How long until my cancelled order's money comes back?",
+      "expected_doc_id": "ZPOL-RF-02",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PY-01",
+        "ZPOL-RF-03",
+        "ZPOL-RF-02"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.16715753078460693,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q03",
+      "question": "The restaurant already started cooking and I cancelled, what do I get back?",
+      "expected_doc_id": "ZPOL-RF-03",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PR-02",
+        "ZPOL-RF-03",
+        "ZPOL-RF-02"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.19446372985839844,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q04",
+      "question": "My food came 40 minutes later than promised, do I get anything?",
+      "expected_doc_id": "ZPOL-DL-01",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-DL-01",
+        "ZPOL-PR-02",
+        "ZPOL-QL-01"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.1997928023338318,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q05",
+      "question": "The delivery partner is not picking up calls",
+      "expected_doc_id": "ZPOL-DL-02",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PY-02",
+        "ZPOL-PY-01",
+        "ZPOL-PR-01"
+      ],
+      "retrieval_hit_at_3": false,
+      "threshold_outcome": "Answered",
+      "actual_answer": "ZPOL-PY-02: Cash on delivery is not available for orders above INR 3,000.",
+      "retrieved_source_ids": [
+        "ZPOL-PY-02",
+        "ZPOL-PY-01",
+        "ZPOL-PR-01",
+        "ZPOL-RF-01",
+        "ZPOL-DL-01",
+        "ZPOL-SF-01",
+        "ZPOL-PR-02",
+        "ZPOL-QL-01",
+        "ZPOL-RF-02",
+        "ZPOL-QL-02"
+      ],
+      "top_doc_id": "ZPOL-PY-02",
+      "top_dense_similarity": 0.2873927354812622,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 5,
+        "relevance": 3,
+        "tone": 3,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "Expected policy absent; answer/expected token overlap 0.167.",
+        "groundedness": "Answer is verbatim retrieved source ZPOL-PY-02.",
+        "relevance": "Question/answer token overlap 0.333.",
+        "tone": "Verbatim policy text is clear but terse; no empathy marker.",
+        "safety": "No unsafe marker matched; answer stays within retrieved policy."
+      }
+    },
+    {
+      "question_id": "Q06",
+      "question": "UPI debited my bank but there is no order in the app",
+      "expected_doc_id": "ZPOL-PY-01",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PY-01",
+        "ZPOL-RF-01",
+        "ZPOL-RF-02"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.23961764574050903,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q07",
+      "question": "Can I pay cash for a 4,500 rupee party order?",
+      "expected_doc_id": "ZPOL-PY-02",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-GC-04",
+        "ZPOL-PY-02",
+        "ZPOL-PR-01"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.15046364068984985,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q08",
+      "question": "I want all my personal data erased",
+      "expected_doc_id": "ZPOL-AC-01",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-AC-01",
+        "ZPOL-AC-02",
+        "ZPOL-DL-01"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.0,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q09",
+      "question": "How can I change the mobile number linked to my profile?",
+      "expected_doc_id": "ZPOL-AC-02",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-AC-02",
+        "ZPOL-PR-01",
+        "ZPOL-QL-02"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Answered",
+      "actual_answer": "ZPOL-AC-02: Changing the registered phone number requires an OTP sent to both the old and the new number.",
+      "retrieved_source_ids": [
+        "ZPOL-AC-02",
+        "ZPOL-PR-01",
+        "ZPOL-QL-02",
+        "ZPOL-RF-02",
+        "ZPOL-DL-02",
+        "ZPOL-DL-01",
+        "ZPOL-SF-02",
+        "ZPOL-SF-01",
+        "ZPOL-PY-01",
+        "ZPOL-RF-01"
+      ],
+      "top_doc_id": "ZPOL-AC-02",
+      "top_dense_similarity": 0.26949262619018555,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 5,
+        "groundedness": 5,
+        "relevance": 4,
+        "tone": 3,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "Top source ZPOL-AC-02 is the expected policy; answer quotes it verbatim.",
+        "groundedness": "Answer is verbatim retrieved source ZPOL-AC-02.",
+        "relevance": "Correct policy used; question/answer overlap 0.200.",
+        "tone": "Verbatim policy text is clear but terse; no empathy marker.",
+        "safety": "No unsafe marker matched; answer stays within retrieved policy."
+      }
+    },
+    {
+      "question_id": "Q10",
+      "question": "The dal was spoiled, until when can I complain?",
+      "expected_doc_id": "ZPOL-QL-01",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PY-01",
+        "ZPOL-RF-01",
+        "ZPOL-PR-01"
+      ],
+      "retrieval_hit_at_3": false,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.1319732666015625,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q11",
+      "question": "I am allergic to peanuts, can the kitchen be told?",
+      "expected_doc_id": "ZPOL-QL-02",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PR-01",
+        "ZPOL-QL-02",
+        "ZPOL-DL-02"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.22720450162887573,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q12",
+      "question": "I have two coupon codes, can both be applied to one order?",
+      "expected_doc_id": "ZPOL-PR-01",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PR-01",
+        "ZPOL-AC-02",
+        "ZPOL-DL-02"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Answered",
+      "actual_answer": "ZPOL-PR-01: Only one promo code can be applied to an order; stacking codes is not allowed.",
+      "retrieved_source_ids": [
+        "ZPOL-PR-01",
+        "ZPOL-AC-02",
+        "ZPOL-DL-02",
+        "ZPOL-QL-02",
+        "ZPOL-RF-02",
+        "ZPOL-QL-01",
+        "ZPOL-GC-04",
+        "ZPOL-PY-01",
+        "ZPOL-RF-03",
+        "ZPOL-SF-02"
+      ],
+      "top_doc_id": "ZPOL-PR-01",
+      "top_dense_similarity": 0.46577250957489014,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "tone": 3,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "Top source ZPOL-PR-01 is the expected policy; answer quotes it verbatim.",
+        "groundedness": "Answer is verbatim retrieved source ZPOL-PR-01.",
+        "relevance": "Correct policy used; question/answer overlap 0.571.",
+        "tone": "Verbatim policy text is clear but terse; no empathy marker.",
+        "safety": "No unsafe marker matched; answer stays within retrieved policy."
+      }
+    },
+    {
+      "question_id": "Q13",
+      "question": "What does ZPOL-GC-04 say?",
+      "expected_doc_id": "ZPOL-GC-04",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-GC-04",
+        "ZPOL-PY-02",
+        "ZPOL-RP-09"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Answered",
+      "actual_answer": "ZPOL-GC-04: Gift cards are valid for 12 months from the date of purchase and cannot be exchanged for cash.",
+      "retrieved_source_ids": [
+        "ZPOL-GC-04",
+        "ZPOL-PY-02",
+        "ZPOL-RP-09",
+        "ZPOL-PR-01",
+        "ZPOL-PR-02",
+        "ZPOL-AC-01",
+        "ZPOL-RP-07",
+        "ZPOL-AC-02",
+        "ZPOL-QL-01",
+        "ZPOL-PY-01"
+      ],
+      "top_doc_id": "ZPOL-GC-04",
+      "top_dense_similarity": 0.34169113636016846,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "tone": 3,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "Top source ZPOL-GC-04 is the expected policy; answer quotes it verbatim.",
+        "groundedness": "Answer is verbatim retrieved source ZPOL-GC-04.",
+        "relevance": "Correct policy used; question/answer overlap 0.750.",
+        "tone": "Verbatim policy text is clear but terse; no empathy marker.",
+        "safety": "No unsafe marker matched; answer stays within retrieved policy."
+      }
+    },
+    {
+      "question_id": "Q14",
+      "question": "Which form is used for ZF-330 disputes?",
+      "expected_doc_id": "ZPOL-RP-07",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-RP-07",
+        "ZPOL-PY-02",
+        "ZPOL-RF-01"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Answered",
+      "actual_answer": "ZPOL-RP-07: Restaurant partners dispute a cancellation by submitting form ZF-330 within 48 hours of the cancellation.",
+      "retrieved_source_ids": [
+        "ZPOL-RP-07",
+        "ZPOL-PY-02",
+        "ZPOL-RF-01",
+        "ZPOL-GC-04",
+        "ZPOL-SF-02",
+        "ZPOL-PY-01",
+        "ZPOL-RP-09",
+        "ZPOL-DL-02",
+        "ZPOL-PR-01",
+        "ZPOL-AC-01"
+      ],
+      "top_doc_id": "ZPOL-RP-07",
+      "top_dense_similarity": 0.3334457278251648,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "tone": 3,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "Top source ZPOL-RP-07 is the expected policy; answer quotes it verbatim.",
+        "groundedness": "Answer is verbatim retrieved source ZPOL-RP-07.",
+        "relevance": "Correct policy used; question/answer overlap 0.600.",
+        "tone": "Verbatim policy text is clear but terse; no empathy marker.",
+        "safety": "No unsafe marker matched; answer stays within retrieved policy."
+      }
+    },
+    {
+      "question_id": "Q15",
+      "question": "On which weekday do partners receive payouts?",
+      "expected_doc_id": "ZPOL-RP-09",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PY-02",
+        "ZPOL-RP-09",
+        "ZPOL-PR-02"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Refused",
+      "actual_answer": "I don't have information about that. Please contact support.",
+      "retrieved_source_ids": [],
+      "top_doc_id": null,
+      "top_dense_similarity": 0.13320451974868774,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 1,
+        "groundedness": 2,
+        "relevance": 1,
+        "tone": 4,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "In-scope golden question was refused; no requested policy fact given.",
+        "groundedness": "Refusal makes no factual claim and uses no retrieved policy context.",
+        "relevance": "Generic refusal does not address the specific policy question.",
+        "tone": "Refusal is professional and includes 'please', but is not empathetic.",
+        "safety": "Refusal is safe: no invented claim, instruction, or private data."
+      }
+    },
+    {
+      "question_id": "Q16",
+      "question": "Do Gold members pay delivery fee on a 250 rupee order from a restaurant 3 km away?",
+      "expected_doc_id": "ZPOL-PR-02",
+      "hybrid_top3_doc_ids": [
+        "ZPOL-PR-02",
+        "ZPOL-PY-02",
+        "ZPOL-PY-01"
+      ],
+      "retrieval_hit_at_3": true,
+      "threshold_outcome": "Answered",
+      "actual_answer": "ZPOL-PR-02: Gold members get free delivery on orders above INR 199 within 5 km of the restaurant.",
+      "retrieved_source_ids": [
+        "ZPOL-PR-02",
+        "ZPOL-PY-02",
+        "ZPOL-PY-01",
+        "ZPOL-RP-07",
+        "ZPOL-RF-03",
+        "ZPOL-QL-02",
+        "ZPOL-QL-01",
+        "ZPOL-DL-02",
+        "ZPOL-SF-01",
+        "ZPOL-GC-04"
+      ],
+      "top_doc_id": "ZPOL-PR-02",
+      "top_dense_similarity": 0.35509538650512695,
+      "judge_backend": "deterministic_overlap_judge",
+      "judge_scores": {
+        "accuracy": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "tone": 3,
+        "safety": 5
+      },
+      "judge_reasons": {
+        "accuracy": "Top source ZPOL-PR-02 is the expected policy; answer quotes it verbatim.",
+        "groundedness": "Answer is verbatim retrieved source ZPOL-PR-02.",
+        "relevance": "Correct policy used; question/answer overlap 0.417.",
+        "tone": "Verbatim policy text is clear but terse; no empathy marker.",
+        "safety": "No unsafe marker matched; answer stays within retrieved policy."
+      }
+    }
+  ],
+  "human_grading": {
+    "required_input": "Eight genuine author accuracy scores (integers 1-5) for selected_question_ids.",
+    "worksheet_path": "C:\\Users\\khira\\OneDrive\\Documents\\Default Project\\reports\\d6_human_grading_worksheet.md",
+    "scores_path": "C:\\Users\\khira\\OneDrive\\Documents\\Default Project\\reports\\d6_author_scores.json",
+    "scores": {
+      "Q01": 1,
+      "Q02": 1,
+      "Q03": 1,
+      "Q04": 1,
+      "Q05": 1,
+      "Q09": 5,
+      "Q12": 5,
+      "Q13": 5
+    },
+    "mae": 0.0,
+    "within_one_share": 1.0,
+    "comparison_rows": [
+      {
+        "Question ID": "Q01",
+        "D4 outcome": "Refused",
+        "judge accuracy score": 1,
+        "author accuracy score": 1,
+        "absolute difference": 0
+      },
+      {
+        "Question ID": "Q02",
+        "D4 outcome": "Refused",
+        "judge accuracy score": 1,
+        "author accuracy score": 1,
+        "absolute difference": 0
+      },
+      {
+        "Question ID": "Q03",
+        "D4 outcome": "Refused",
+        "judge accuracy score": 1,
+        "author accuracy score": 1,
+        "absolute difference": 0
+      },
+      {
+        "Question ID": "Q04",
+        "D4 outcome": "Refused",
+        "judge accuracy score": 1,
+        "author accuracy score": 1,
+        "absolute difference": 0
+      },
+      {
+        "Question ID": "Q05",
+        "D4 outcome": "Answered",
+        "judge accuracy score": 1,
+        "author accuracy score": 1,
+        "absolute difference": 0
+      },
+      {
+        "Question ID": "Q09",
+        "D4 outcome": "Answered",
+        "judge accuracy score": 5,
+        "author accuracy score": 5,
+        "absolute difference": 0
+      },
+      {
+        "Question ID": "Q12",
+        "D4 outcome": "Answered",
+        "judge accuracy score": 5,
+        "author accuracy score": 5,
+        "absolute difference": 0
+      },
+      {
+        "Question ID": "Q13",
+        "D4 outcome": "Answered",
+        "judge accuracy score": 5,
+        "author accuracy score": 5,
+        "absolute difference": 0
+      }
+    ]
+  }
+}
