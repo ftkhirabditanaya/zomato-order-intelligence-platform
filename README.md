@@ -1,6 +1,6 @@
 # Zomato Order Intelligence Platform
 
-A reproducible synthetic-data and machine-learning project for delivery-time prediction, cancellation-risk detection, customer intelligence, and retrieval-augmented customer support. The PDF brief is authoritative; this repository uses no real Zomato data, no paid APIs, no secrets, and no notebooks. Current milestone: **Part A complete**.
+A reproducible synthetic-data and machine-learning project for delivery-time prediction, cancellation-risk detection, customer intelligence, and retrieval-augmented customer support. The PDF brief is authoritative; this repository uses no real Zomato data, no paid APIs, no secrets, and no notebooks. Current milestone: **Parts A–D complete; Part E not started**.
 
 ## Part A reproduction
 
@@ -34,7 +34,7 @@ Part A VERIFIED
 train rows 9568 test rows 2392
 ```
 
-Part A outputs `data/train.csv`, `data/test.csv`, `data/train_imputed.csv`, `data/test_imputed.csv`, and `reports/partA_data_audit.md`. `src/cleaning.py` provides `clean_orders`, `assert_clean_orders`, `flag_outliers`, and `impute_train_test`; train-only statistics; no plots. Full Part B–E reproduction will be documented in order after those milestones are implemented and verified. All project scripts will run from repository root with `PYTHONPATH=.` so `import src`, `import app`, `import guardrails`, and `import mlops` resolve. Random seeds for project scripts are `42`; only the supplied generator uses `2026`.
+Part A outputs `data/train.csv`, `data/test.csv`, `data/train_imputed.csv`, `data/test_imputed.csv`, and `reports/partA_data_audit.md`. `src/cleaning.py` provides `clean_orders`, `assert_clean_orders`, `flag_outliers`, and `impute_train_test`; train-only statistics; no plots. Parts A–D reproduction commands are documented in this README and in the corresponding `reports/` and `scripts/` files; Part E is not implemented. All project scripts run from repository root with `PYTHONPATH=.` (or `python -m ...`) so `import src`, `import app`, `import guardrails`, and `import mlops` resolve. Random seeds for project scripts are `42`; only the supplied generator uses `2026`.
 
 ## Data dictionary
 
@@ -75,7 +75,29 @@ Part A generated outputs are `data/train.csv`, `data/test.csv`, `data/train_impu
 
 `src/` importable modules; `scripts/` ordered runnable entry points; `data/` source+generated data; `models/` saved artifacts; `reports/` seven Markdown reports; `experiments/` experiment log; `prompts/`; `app/` FastAPI; `guardrails/`; `mlops/`; `tests/`; `docs/` checklists/model cards/decisions/verification; `logs/` runtime logs; `chroma_store/` rebuilt retrieval index.
 
-See `docs/requirements_checklist.md` for every PDF requirement and `docs/progress_checklist.md` for actual status. No plots, screenshots, PDFs, notebooks, audio, video, or other prohibited artifacts are required or committed. No external repository, hosted app, dashboard, or shared-drive link is used.
+See `docs/requirements_checklist.md` for PDF requirement tracking and `docs/progress_checklist.md` for local working status. No plots, screenshots, PDFs, notebooks, audio, video, or other prohibited artifacts are required or committed. No external repository, hosted app, dashboard, or shared-drive link is used.
+
+## Part B — Predictive modelling (completed)
+
+Part B uses the same Part A train/test split (no test leakage) and is documented in `reports/partB_eta_model.md`, `reports/partB_cancel_risk.md`, and `reports/partB_neural_challenger.md`.
+
+- **Stage 1 ETA regression:** baseline mean predictor test RMSE `14.749624`; final selected model is the Lasso pipeline (selected by CV; FINAL test RMSE `4.90688178`, MAE `3.53011943`, R² `0.88931647`, 66.732% reduction vs baseline). Artifact: `models/eta_pipeline.joblib` (feature-building + preprocessing inside pipeline).
+- **Stage 2 cancellation risk:** leak-free order-time features only; stratified CV comparison selected logistic regression by mean PR-AUC (near-tie disclosed). Business-cost threshold selected on training OOF predictions (sweep 0.05–0.95): chosen threshold `0.13` saved in `models/cancel_threshold.json`; final pipeline `models/cancel_pipeline.joblib`.
+- **Stage 3 neural challenger:** PyTorch MLP (`models/cancel_mlp.pt`) trained with weighted BCE logits, Adam, scheduler, and early stopping; compared against the Stage 2 pipeline at the fixed threshold rule. The report recommends the Stage 2 pipeline for serving (better PR-AUC/cost/interpretability on the measured test set).
+
+Reproduction (repository root, examples): `python -m scripts.partB_eta_regression`, `python -m scripts.partB_cancel`, `python -m scripts.partB_neural` (and the M5/finalize scripts recorded in `scripts/`/reports). See the Part B reports for exact commands and measured values.
+
+## Part C — Customer intelligence (completed)
+
+Part C is implemented in `src/customer_intelligence.py` and `scripts/partC_c*.py`, with report `reports/partC_customer_intelligence.md`.
+
+- **C1 segmentation:** standardized `monthly_orders`, `avg_order_value_inr`, `promo_share`, `late_night_share`; KMeans (`n_init=10`, `random_state=42`) for K=2–7; selected **K=3** by WCSS elbow + highest Dunn index.
+- **C2 profiles/PCA:** 3 segment profiles with business names/actions; PCA explained-variance table (95% variance needs 3 components) and 2D centroid table; 2-sentence PCA limitation included.
+- **C3 anomaly detection:** z-score, IQR, and Isolation Forest on combined cleaned train+test with median imputation; evaluated against `data/anomaly_truth.csv`.
+- **C4 IF sensitivity:** contamination 0.005/0.01/0.02 comparison plus deployment recommendation (<=120 words) grounded in measured table and Part A skewness.
+- **C5 item-based CF:** sparsity 0.917832109479; global-mean RMSE 1.175104761817 vs item-based RMSE 1.005450194171; refit-on-all top-5 lists for users 1–3.
+
+Reproduction: `python -m scripts.partC_c1_segmentation` (similarly `partC_c2_profiles` ... `partC_c5_recommendations`).
 
 ## Part D D4 Grounded Answers and Similarity Guardrail
 - D4 implementation: `app/grounded_answers.py` reuses the best D3 retriever (Hybrid RRF, k=60, highest measured MRR 0.653646 / Hit@3 0.8125) and the persisted D2 Chroma cosine collection for the similarity guardrail.
@@ -111,7 +133,7 @@ $env:PYTHONPATH='.'
 python -m scripts.partD_d1_triage
 ```
 
-Results + limitations: `reports/partD_support_assistant.md`, D1 section only; D2 retrieval is documented below; RAG, guardrails, and D3+ tasks remain unimplemented. Actual D1 results in this checkout: zero-shot accuracy `1.000000`, invalid-output rate `0.000000`, per-class precision/recall `1.000000`, diagonal 6x6 confusion matrix; few-shot metrics are identical. These are deterministic-stub results on synthetic data, not model-based production performance.
+Results + limitations: `reports/partD_support_assistant.md` documents D1–D6. D1 actual results in this checkout: zero-shot accuracy `1.000000`, invalid-output rate `0.000000`, per-class precision/recall `1.000000`, diagonal 6x6 confusion matrix; few-shot metrics are identical because the disclosed keyword stub does not use prompt examples. These are deterministic-stub results on synthetic data, not model-based production performance.
 
 ## Part D D2 persistent retrieval index
 
@@ -131,7 +153,7 @@ Reproduce from repository root:
 python -m scripts.partD_build_index
 ```
 
-The script rebuilds the collection deterministically and prints the collection name/count, backend, dimension, measured lengths, chunk count, and filtered query results. It does not implement D3+ retrieval strategies, RAG, guardrails, or answer evaluation. Details and limitations: `reports/partD_support_assistant.md`, D2 section.
+The script rebuilds the collection deterministically and prints the collection name/count, backend, dimension, measured lengths, chunk count, and filtered query results. D3–D6 retrieval measurement, grounded answering, guardrails, and evaluation are documented below. Details and limitations: `reports/partD_support_assistant.md`, D2 section.
 
 ## Part D D3 retrieval strategies and measurement
 
@@ -147,7 +169,7 @@ Reproduce from repository root:
 python -m scripts.partD_d3_retrieval
 ```
 
-D3 only; no D4/D5/D6 guardrails, RAG answering, or answer evaluation. Details: `reports/partD_support_assistant.md`, D3 section.
+D3 measures retrieval ranking only; D4–D6 grounded answering, guardrails, and evaluation are documented below. Details: `reports/partD_support_assistant.md`, D3 section.
 
 ## Part D D6 Assistant Evaluation
 

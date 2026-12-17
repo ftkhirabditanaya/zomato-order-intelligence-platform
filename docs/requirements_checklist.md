@@ -29,28 +29,28 @@ Required root files: `README.md`, `requirements.txt`, `Dockerfile`, `.dockerigno
 | Path | Status |
 |---|---|
 | `data/generate_data.py` unchanged | TESTED |
-| `data/` all generated outputs + Part A train/test + Part D OOS | NOT STARTED |
+| `data/` all generated outputs + Part A train/test + Part D OOS | IMPLEMENTED | Generated data, Part A split/imputed files, and `data/oos_questions.json` present |
 | `data/orders.csv`, `restaurants.csv`, `customers.csv`, `anomaly_truth.csv`, `interactions.csv`, `tickets.csv`, `help_center.json`, `golden_set.json` | TESTED for generated 8 |
-| `data/train.csv`, `data/test.csv`, `data/train_imputed.csv`, `data/test_imputed.csv` | NOT STARTED |
-| `data/oos_questions.json` 8 questions; ≥3 near-domain + ≥3 far-domain | NOT STARTED |
+| `data/train.csv`, `data/test.csv`, `data/train_imputed.csv`, `data/test_imputed.csv` | VERIFIED | Present; used by Parts A/B/C pipelines/reports |
+| `data/oos_questions.json` 8 questions; ≥3 near-domain + ≥3 far-domain | VERIFIED | 8 questions present (4 near_domain, 4 far_domain) |
 | `src/cleaning.py`, `src/features.py`, other importable modules; all scripts read/write repo-relative paths; seeds 42 (generator 2026) | `src/features.py` Milestone1 VERIFIED; Stage1 rest NOT STARTED |
-| `scripts/` ≥1 runnable per Part; `partA_*.py`, `partB_eta*`, `partB_cancel*`, `partB_neural*`, `partC_*`, `partD_*`, `partD_build_index.py`, `partE_*`; reference `scripts/partA_clean_and_audit.py` accepted any `partA_*.py` | NOT STARTED |
-| `reports/partA_data_audit.md` | NOT STARTED |
+| `scripts/` ≥1 runnable per Part; `partA_*.py`, `partB_eta*`, `partB_cancel*`, `partB_neural*`, `partC_*`, `partD_*`, `partD_build_index.py`, `partE_*`; reference `scripts/partA_clean_and_audit.py` accepted any `partA_*.py` | IN PROGRESS | A–D scripts present (including `partD_build_index.py` and all C1–C5/D1–D6 scripts); no Part E scripts yet |
+| `reports/partA_data_audit.md` | VERIFIED | Present with cleaning/EDA/hypothesis evidence |
 | `reports/partB_eta_model.md` | Part B Stage1 M1–M8 VERIFIED |
 | `reports/partB_cancel_risk.md` | Stage2 tasks9–16 VERIFIED |
 | `reports/partB_neural_challenger.md` | Stage3 tasks17–21 VERIFIED |
-| `reports/partC_customer_intelligence.md` | NOT STARTED |
-| `reports/partD_support_assistant.md` | NOT STARTED |
-| `reports/partE_serving_and_responsible_ai.md` | NOT STARTED |
+| `reports/partC_customer_intelligence.md` | VERIFIED | Created/committed; C1–C5 sections and measured values documented |
+| `reports/partD_support_assistant.md` | VERIFIED | D1–D6 sections present with measured metrics, fallbacks, and limitations |
+| `reports/partE_serving_and_responsible_ai.md` | NOT STARTED | Part E not started |
 | `experiments/experiment_log.csv` | 37 rows;12 Lasso +24 XGBoost +1 FINAL; schema+hash+empty test rules verified |
 | `models/eta_pipeline.joblib` <25MB | VERIFIED size3445 SHA2032e693... reload |
 | `models/cancel_pipeline.joblib` <25MB | VERIFIED size3569 SHA3537650... reload |
 | `models/cancel_threshold.json` | VERIFIED threshold.13 cost120 FN15FP trainOOF sweep; no test selection |
 | `models/cancel_mlp.pt` <25MB | VERIFIED size24117 reload logits1e-6 |
-| `prompts/triage_zero_shot.txt`, `triage_few_shot.txt`, `rag_answer.txt`, `judge_rubric.txt` | NOT STARTED |
-| `app/main.py` FastAPI | NOT STARTED |
-| `guardrails/input_guard.py`, `guardrails/output_guard.py` top-level package not inside app | NOT STARTED |
-| `mlops/pipeline_gates.py`, `monitoring.py`, `drift.py` | NOT STARTED |
+| `prompts/triage_zero_shot.txt`, `triage_few_shot.txt`, `rag_answer.txt`, `judge_rubric.txt` | VERIFIED | All four prompt/rubric files present and used by D1/D4/D6 |
+| `app/main.py` FastAPI | NOT STARTED | Part E not started |
+| `guardrails/input_guard.py`, `guardrails/output_guard.py` top-level package not inside app | VERIFIED | Top-level `guardrails/` package present; input/output guards implemented and tested |
+| `mlops/pipeline_gates.py`, `monitoring.py`, `drift.py` | NOT STARTED | Part E not started |
 | `tests/api_checks.py` plain Python asserts; `TestClient(app)` context manager; startup runs | NOT STARTED |
 | `docs/verification_log.md`, `model_card_eta.md`, `model_card_cancel_risk.md`, `decisions.md` | NOT STARTED |
 | `logs/predictions.jsonl` runtime only; `.gitignore`; sample lines in verification log; no personal data/request bodies/keys | NOT STARTED |
@@ -66,7 +66,7 @@ Required root files: `README.md`, `requirements.txt`, `Dockerfile`, `.dockerigno
 |---|---|
 | create repo required layout | TESTED |
 | `data/generate_data.py` unchanged; run from root `python data/generate_data.py`; writes `data/`; seed2026; only NumPy/pandas; commit script+outputs | TESTED |
-| README data dictionary table `orders.csv` + one line per other file | NOT STARTED |
+| README data dictionary table `orders.csv` + one line per other file | VERIFIED | README includes orders dictionary table and one-line descriptions for other generated files |
 | eight files; six CSV + two JSON; exact outputs | TESTED |
 | restaurants240 exact columns/formulas | TESTED |
 | customers1800 three latent segments exact mu seed2026 exact columns | TESTED |
@@ -95,12 +95,12 @@ No duplicate rows; exactly 5 cities Bengaluru/Mumbai/Delhi/Hyderabad/Pune; items
 ### A4 split + train-only statistics
 | Requirement | Status |
 |---|---|
-| split cleaned 80/20 seed42 stratified `cancelled`; no test leakage | NOT STARTED |
-| split before EDA/fences/imputation/feature engineering; all later stats training only; explicit | NOT STARTED |
-| `train.csv`,`test.csv` saved after `is_value_outlier` added; missing retained; Part B imputes inside CV | NOT STARTED |
-| `flag_outliers(train,test)`: `is_value_outlier`=1 order_value outside Q1-1.5IQR/Q3+1.5IQR; fences train only; both; counts; keep rows no cap/remove | NOT STARTED |
-| `impute_train_test(train,test)`: numeric medians + weather mode train only; both; assert zero missing; `train_imputed.csv`,`test_imputed.csv`; unimputed files keep missing | NOT STARTED |
-| reference Part E counts train9568 test2392; weather missing train193 test46; test never computes median/mode/fence/skew/test statistic | NOT STARTED |
+| split cleaned 80/20 seed42 stratified `cancelled`; no test leakage | VERIFIED | `scripts/partA_clean_and_audit.py` / `reports/partA_data_audit.md` (9568/2392) |
+| split before EDA/fences/imputation/feature engineering; all later stats training only; explicit | VERIFIED | Script/report state and implement training-only statistics |
+| `train.csv`,`test.csv` saved after `is_value_outlier` added; missing retained; Part B imputes inside CV | VERIFIED | Train/test saved with outlier flag; missing values retained |
+| `flag_outliers(train,test)`: `is_value_outlier`=1 order_value outside Q1-1.5IQR/Q3+1.5IQR; fences train only; both; counts; keep rows no cap/remove | VERIFIED | 124 train / 30 test flagged; rows retained |
+| `impute_train_test(train,test)`: numeric medians + weather mode train only; both; assert zero missing; `train_imputed.csv`,`test_imputed.csv`; unimputed files keep missing | VERIFIED | Train-only medians/mode; imputed files have zero missing |
+| reference Part E counts train9568 test2392; weather missing train193 test46; test never computes median/mode/fence/skew/test statistic | VERIFIED | Counts match actual artifacts/report |
 
 ### A5 merge + pandas analysis + NumPy check
 Merge imputed training + restaurants + customers left on IDs; restaurant indicator `_merge_restaurant`, customer `_merge_customer`; avoid duplicate city renamed; drop `customers.city` or suffixes `("", "_cust")`; assert no left_only. On merged table:

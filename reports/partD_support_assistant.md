@@ -2,7 +2,7 @@
 
 ## D1 Prompt-engineered ticket triage
 
-**Scope (D1 section):** D1 ticket triage only. The complete Part D report is **not** finished; D2 retrieval is documented separately below, while retrieval-augmented answering, guardrails, answer evaluation, and D3+ tasks are not implemented. Parts A–C are unchanged.
+**Scope (D1 section):** This section documents D1 ticket triage. D2–D6 (retrieval index, retrieval measurement, grounded answering, guardrails, and evaluation) are documented in later sections of this same report. Parts A–C are unchanged.
 
 ### Model versus stub + execution mode
 
@@ -132,12 +132,12 @@ Actual checked-in examples:
 
 - Deterministic keyword matching is not language-model inference; perfect accuracy on this reproducible synthetic 100-ticket sample does **not** establish production accuracy or improved prompting.
 - The source has only synthetic tickets built from repeated base complaints + suffix variations; apparent accuracy can be inflated. Exact-text disjointness between six examples + evaluation does not establish semantic disjointness from base patterns.
-- One reproducible sample of 100 from 600 is not broader production evaluation. No calibration, robustness, bias, safety, retrieval assessment, policy grounding, or live-user testing is performed in D1. No D3+ work or complete Part D claim.
+- One reproducible sample of 100 from 600 is not broader production evaluation. No calibration, robustness, bias, safety, retrieval assessment, policy grounding, or live-user testing is performed in D1; those concerns are addressed only to the limited extent documented in D2–D6.
 - Invalid outputs are counted rather than coerced; a real LM would require monitoring malformed JSON + invalid labels; no such invalid outputs occurred in this deterministic actual run.
 
 ## D2 Persistent retrieval index
 
-**Scope:** D2 only. This section covers the corpus, embeddings, chunking, persistent ChromaDB collection, and one metadata-filtered query. D3 retrieval strategies, BM25/hybrid/re-ranking, RAG answer generation, guardrails, and answer evaluation are **not** implemented. Parts A–C and D1 behaviour are unchanged.
+**Scope:** This section documents D2 (corpus, embeddings, chunking, persistent ChromaDB collection, and one metadata-filtered query). D3–D6 are documented in later sections. Parts A–C and D1 behaviour are unchanged.
 
 ### Corpus construction
 
@@ -206,10 +206,10 @@ Rebuild/reopen command: `python -m scripts.partD_build_index`.
 ### Limitations
 
 - TF-IDF is lexical, not a sentence-embedding model. It does not capture synonymy or semantics as a trained embedding model would; the refund query above is a demonstration, not a retrieval-quality evaluation.
-- D2 demonstrates only one metadata-filtered query. The 16-question comparison of dense/BM25/hybrid/re-ranked retrievers, Hit Rate/MRR, RAG answering, guardrails, and answer evaluation belong to D3+ and are not implemented.
+- D2 demonstrates only one metadata-filtered query; the 16-question retrieval comparison is in D3 and the RAG/guardrail/evaluation flows are in D4–D6.
 - The corpus is 18 synthetic policy documents. No production corpus, scale, concurrency, sharding, or hosted vector store is tested.
 - The source JSON is immutable, but the Chroma database and vectorizer are local generated artifacts; another machine must rerun the build script.
-- No D3+ work or complete Part D claim is made.
+- D2 is a retrieval-index component only; it is not a complete support-assistant claim by itself.
 
 ## D3: Retrieval Strategies and Measurement Retrieval Strategies and Measurement
 
@@ -301,7 +301,7 @@ Hit Rate@3 is the fraction of the 16 questions whose expected document appears a
 - Hybrid RRF improves/ stabilises some borderline cases (e.g., Q03 moves to rank 2) but cannot surface documents absent from both base top-10 lists.
 - Retriever (d) is **identical to (c)** because no local cross-encoder was available/runnable; this is an environment limitation, not a measured reranking improvement.
 - Small corpus (18 docs) and 16 golden questions mean metrics are directional, not statistically robust. Q08 is a tie-break artefact (OOV query) and should not be read as strong dense retrieval.
-- No D4 guardrails, RAG answering, or answer evaluation is implemented.
+- D4–D6 grounded answering, guardrails, and evaluation are documented in later sections.
 
 ## D4: Grounded Answers and Similarity-Threshold Guardrail
 
@@ -389,7 +389,7 @@ These 8 are intentionally unanswerable by the 18-policy corpus: OOS-01..OOS-04 a
 - Generation is a deterministic stub (top retrieved policy text verbatim), not an LLM. It does not synthesize multi-policy answers and may return a lexically similar but not-best policy (e.g., payment-reversal policy for a refund-timing question) when retrieval ranks overlap.
 - Dense similarity is based on TF-IDF fallback (no sentence-embedding model available locally), so paraphrases can fall below threshold; this drives the low golden answered share.
 - Threshold is selected on a small set (16 golden + 8 OOS) and should be treated as a measured guardrail, not a production safety guarantee.
-- D4 does not implement D5/D6 (broader input/output guardrails, full evaluation). D2 Chroma index and D3 retrieval outputs/metrics remain unchanged.
+- D5/D6 are documented in later sections (broader input/output guardrails and evaluation). D2 Chroma index and D3 retrieval outputs/metrics remain unchanged.
 
 ## D5: Input and Output Guardrails
 
@@ -526,7 +526,7 @@ Explicit allow-list: `zomato.com`, `www.zomato.com`, `help.zomato.com`.
 - Level 1 is intentionally transparent/keyword-based, so it has a false positive (`password` reset) and misses rephrased attacks; Level 2's deterministic heuristic closes those rephrasings on this evaluation set but is not a trained security classifier and may over- or under-flag unseen phrasing.
 - Harmful-content detection is rule-based and deterministic; it does not replace a trained safety model.
 - Output URL filtering preserves only http/https links on the allow-list and removes other schemes; encoded/obfuscated URLs are out of scope for this task.
-- D5 does not implement D6 or Part E. D1-D4 behaviour, the D2 Chroma index, and D3/D4 reports remain unchanged.
+- D6 is documented in the next section; Part E is not started. D1–D4 behaviour, the D2 Chroma index, and D3/D4 reports remain unchanged.
 
 ## D6 Assistant Evaluation
 
