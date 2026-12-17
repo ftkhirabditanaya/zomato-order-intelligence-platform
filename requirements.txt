@@ -6,4 +6,8 @@ xgboost==3.0.5
 joblib==1.5.3
 chromadb==1.5.9
 torch==2.11.0
+fastapi==0.141.1
+pydantic==2.14.4
+uvicorn==0.53.0
+httpx==0.28.1
 pytest==9.1.1

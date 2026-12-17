@@ -148,6 +148,8 @@ def _load_support_components() -> dict[str, Any]:
     chroma_index = open_retrieval_index(persist_directory=DEFAULT_CHROMA_DIR)
     # Keep generation/retrieval settings aligned with D4.
     return {
+        "available": True,
+        "unavailable_reason": None,
         "documents": documents,
         "dense": dense,
         "bm25": bm25,
@@ -158,16 +160,36 @@ def _load_support_components() -> dict[str, Any]:
     }
 
 
+def _unavailable_support(reason: str) -> dict[str, Any]:
+    return {
+        "available": False,
+        "unavailable_reason": reason,
+        "documents": None,
+        "dense": None,
+        "bm25": None,
+        "chroma_index": None,
+        "selected_threshold": 0.25,
+        "retriever": BEST_RETRIEVER,
+        "generation_backend": GENERATION_BACKEND,
+    }
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     models = _load_models()
-    support = _load_support_components()
+    try:
+        support = _load_support_components()
+    except Exception as exc:
+        # Packaging/Docker: chroma_store is gitignored and may be absent.
+        # Keep prediction endpoints available; /support/ask returns refusal.
+        support = _unavailable_support(f"{type(exc).__name__}: {exc}")
     app.state.models = models
     app.state.support = support
     try:
         yield
     finally:
-        chroma_index = getattr(app.state, "support", {}).get("chroma_index")
+        support_state = getattr(app.state, "support", {}) or {}
+        chroma_index = support_state.get("chroma_index")
         client = getattr(chroma_index, "client", None)
         close = getattr(client, "close", None)
         if callable(close):
@@ -213,6 +235,7 @@ def health() -> dict[str, str]:
 @app.get("/info")
 def info() -> dict[str, Any]:
     threshold_payload = app.state.models["threshold_payload"]
+    support = getattr(app.state, "support", {}) or {}
     return {
         "models": {
             "eta": {
@@ -233,6 +256,11 @@ def info() -> dict[str, Any]:
             "raw_request_fields": RAW_INPUT_FIELDS,
             "eta_model_features": ETA_MODEL_FEATURES,
             "cancel_model_features": CANCEL_MODEL_FEATURES,
+        },
+        "support": {
+            "available": bool(support.get("available", False)),
+            "retriever": support.get("retriever"),
+            "generation_backend": support.get("generation_backend"),
         },
     }
 
@@ -265,6 +293,41 @@ def support_ask(payload: SupportAskRequest) -> dict[str, Any]:
     question = payload.question.strip()
     if not question:
         raise HTTPException(status_code=422, detail="question must not be empty")
+
+    support = getattr(app.state, "support", {}) or {}
+    if not support.get("available", False):
+        sanitized = sanitize_output(REFUSAL_TEXT)
+        return {
+            "answer": sanitized.sanitized,
+            "refused": True,
+            "sources": [],
+            "guardrail_decisions": {
+                "input_guard": {
+                    "blocked": False,
+                    "reason": "skipped_support_unavailable",
+                    "level1": None,
+                    "level2": None,
+                },
+                "similarity_threshold": {
+                    "applied": False,
+                    "threshold": float(support.get("selected_threshold", 0.25)),
+                    "top_dense_similarity": None,
+                    "refused_by_threshold": False,
+                },
+                "output_guard": {
+                    "applied": True,
+                    "redacted_emails": list(sanitized.redacted_emails),
+                    "redacted_phones": list(sanitized.redacted_phones),
+                    "redacted_cards": list(sanitized.redacted_cards),
+                    "removed_urls": list(sanitized.removed_urls),
+                    "kept_urls": list(sanitized.kept_urls),
+                },
+            },
+            "support_status": {
+                "available": False,
+                "reason": support.get("unavailable_reason"),
+            },
+        }
 
     # 1) Input guard (Part D D5)
     input_guard = check_input(question)
