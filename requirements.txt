@@ -3,3 +3,7 @@ pandas==2.3.3
 scipy==1.15.3
 scikit-learn==1.7.2
 xgboost==3.0.5
+joblib==1.5.3
+chromadb==1.5.9
+torch==2.11.0
+pytest==9.1.1
