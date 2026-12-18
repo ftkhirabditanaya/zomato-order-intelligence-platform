@@ -155,3 +155,159 @@ EXIT_CODE=1
 `
 
 The failing run exited with non-zero status (EXIT_CODE=1) and printed the named reason for the injected constant-feature defect.
+## Part E Task 4 ? Structured logging and monitoring
+
+### Implementation summary
+
+- Added `mlops/monitoring.py` with thread-safe monitoring + JSONL prediction logging:
+  - **Counters:** `total_prediction_requests` (prediction endpoint handler entered), `total_prediction_errors` (handler exception before a prediction response was produced), `successful_predictions` (one JSON log line written).
+  - **Gauge:** share of cancel-risk predictions flagged (`flag==1`) over a rolling window of the last 100 cancel-risk predictions; uses all available predictions when fewer than 100 exist; returns `0.0` when none exist.
+  - **Latency distribution:** per-successful-prediction latency in milliseconds (`time.perf_counter()` delta around endpoint work), reported as count/P50/P95/P99 using deterministic linear-interpolation percentile (0-100 over sorted values).
+  - **Reset:** `reset_monitor()` / `PredictionMonitor.reset()` clears counters, rolling window, latency observations, and optionally clears the log file (used by tests/demo for isolation).
+- Integrated logging/monitoring into `app/main.py` for `/predict/eta`, `/predict/cancel-risk`, `/support/ask` only. No schema/model/guardrail behavior changes.
+- Added focused tests: `tests/test_monitoring_e4.py`.
+- Added reproducible 200-request demo: `scripts/partE_e4_monitoring_demo.py` (FastAPI `TestClient` context manager, isolated temp log, monitor reset).
+
+### Files created/modified (E4)
+
+- Created: `mlops/monitoring.py`, `tests/test_monitoring_e4.py`, `scripts/partE_e4_monitoring_demo.py`
+- Modified: `app/main.py`, `docs/verification_log.md`
+- Not modified/staged: `docs/progress_checklist.md` (protected), no A-D/E1-E3 behavior refactors, no model artifacts, no datasets.
+
+### JSON log schema (one line per successful prediction)
+
+`logs/predictions.jsonl` (gitignored) - each line is independent JSON:
+
+```json
+{"timestamp":"ISO-8601 UTC","model_version":"string|null","endpoint":"string","prediction":"object","confidence":"number|null","latency_ms":number}
+```
+
+Required fields present in every successful prediction record: `timestamp`, `model_version`, `endpoint`, `prediction`, `confidence`, `latency_ms`.
+No raw request bodies, names, addresses, phone numbers, emails, payment details, API keys/credentials, support questions, or retrieved policy text are logged.
+
+### Confidence representation (actual values only; no fabrication)
+
+- **`/predict/eta`**: `confidence=null`. ETA is a point regression estimate; the saved Lasso pipeline does not provide a calibrated probability/confidence score, so no probability is invented.
+- **`/predict/cancel-risk`**: `confidence=<cancel_probability>` (actual model predicted cancellation probability). This is the same probability used with the saved threshold to produce `flag`.
+- **`/support/ask`**: `confidence=<top_dense_similarity>` when retrieval similarity is available (actual dense retrieval similarity from the support pipeline), else `null` (e.g., support unavailable or input-guard blocked before retrieval). No confidence is fabricated.
+
+Prediction field is a safe summary (no sensitive/raw text): ETA logs `{"eta_minutes": ...}`; cancel logs `{"cancel_probability": ..., "flag": ...}`; support logs `{"refused": ..., "source_doc_ids": [...]}` (doc IDs only, no question/answer/policy text).
+
+### Counter / gauge / latency definitions
+
+- **Total prediction requests:** incremented once when a prediction endpoint handler is entered (`/predict/eta`, `/predict/cancel-risk`, `/support/ask`). FastAPI/Pydantic 422 validation failures happen before handler execution and therefore do not produce a prediction log entry or handler-level request increment.
+- **Total prediction errors:** incremented when a prediction endpoint handler raises an exception before producing a prediction response; no successful prediction log line is written.
+- **Cancellation rolling gauge:** `flagged_cancel_predictions_in_last_100 / count_in_window` over the last 100 cancel-risk predictions only; uses fewer-than-100 available predictions when <100 exist; returns `0.0` when no cancel-risk predictions exist.
+- **Latency distribution:** milliseconds per successful prediction response; summary reports `count`, `p50_ms`, `p95_ms`, `p99_ms` via linear interpolation percentile.
+
+### Commands used (actual)
+
+```powershell
+python -m pytest tests/test_monitoring_e4.py -q
+python tests/api_checks.py
+python -m pytest -q
+python -m compileall -q src app guardrails scripts tests mlops
+python scripts/partE_e4_monitoring_demo.py
+git diff --check -- . ':(exclude)docs/progress_checklist.md'
+```
+
+### Focused E4 test result
+
+```text
+python -m pytest tests/test_monitoring_e4.py -q
+9 passed in 9.95s
+```
+
+### API compatibility result
+
+```text
+python tests/api_checks.py
+API_CHECKS_PASS
+(ETA/cancel parity max abs diff 0.000e+00; invalid items=0 -> 422; injection refused with input_guard.blocked=True)
+```
+
+### Full suite result
+
+```text
+python -m pytest -q
+536 passed, 1 warning in 299.19s (0:04:59)
+```
+
+Warning: existing `tests/test_preprocessing.py` unknown-category `UserWarning` from scikit-learn `handle_unknown="ignore"` (unchanged).
+
+### 200-request monitoring demo (actual, FastAPI TestClient)
+
+Command:
+
+```powershell
+python scripts/partE_e4_monitoring_demo.py
+```
+
+Actual summary (from script output):
+
+```json
+{
+  "total_requests_planned": 200,
+  "endpoint_plan_counts": {"/predict/eta": 70, "/predict/cancel-risk": 80, "/support/ask": 50},
+  "status_counts": {"200": 200},
+  "endpoint_counts": {"/predict/eta": 70, "/predict/cancel-risk": 80, "/support/ask": 50},
+  "failures": [],
+  "monitor_total_prediction_requests": 200,
+  "monitor_total_prediction_errors": 0,
+  "monitor_successful_predictions": 200,
+  "log_line_count": 200,
+  "valid_json_line_count": 200,
+  "invalid_json_line_count": 0,
+  "cancel_risk_prediction_count": 80,
+  "cancel_risk_flagged_count": 15,
+  "cancel_flagged_last_100_share": 0.1875,
+  "latency_count": 200,
+  "p50_ms": 166.4390999940224,
+  "p95_ms": 289.9790399998891,
+  "p99_ms": 334.3652320055114,
+  "sensitive_issue_count": 0,
+  "sensitive_issues": [],
+  "demo_log_path_was_temporary": true
+}
+```
+
+Notes: the demo used an isolated temporary log file and reset monitor state before the run; no tracked datasets/model artifacts were modified. The rolling cancel gauge used all 80 available cancel-risk predictions in this run (<100 window capacity), so `15/80 = 0.1875`; the >100 rolling-window eviction behavior is covered by focused tests.
+
+P99 latency matters more than average latency because it captures the slowest real-user tail experiences that averages hide, which is where timeouts, user frustration, and SLA breaches usually appear.
+
+### 20 actual sample JSON log lines (from demo run)
+
+```json
+{"timestamp":"2026-12-18T06:25:18.807Z","model_version":"eta-lasso-final-v1","endpoint":"/predict/eta","prediction":{"eta_minutes":49.36405313957919},"confidence":null,"latency_ms":266.103000001749}
+{"timestamp":"2026-12-18T06:25:19.287Z","model_version":"eta-lasso-final-v1","endpoint":"/predict/eta","prediction":{"eta_minutes":57.14310911698881},"confidence":null,"latency_ms":474.1831999999704}
+{"timestamp":"2026-12-18T06:25:19.513Z","model_version":"eta-lasso-final-v1","endpoint":"/predict/eta","prediction":{"eta_minutes":58.90312646123445},"confidence":null,"latency_ms":220.97589999611955}
+{"timestamp":"2026-12-18T06:25:19.780Z","model_version":"eta-lasso-final-v1","endpoint":"/predict/eta","prediction":{"eta_minutes":35.41588677146241},"confidence":null,"latency_ms":261.0904000030132}
+{"timestamp":"2026-12-18T06:25:20.010Z","model_version":"eta-lasso-final-v1","endpoint":"/predict/eta","prediction":{"eta_minutes":58.549306166096585},"confidence":null,"latency_ms":226.69469998800196}
+{"timestamp":"2026-12-18T06:25:34.340Z","model_version":"cancel-pipeline-m5-m16-v1","endpoint":"/predict/cancel-risk","prediction":{"cancel_probability":0.009996771215851932,"flag":0},"confidence":0.009996771215851932,"latency_ms":167.08879999350756}
+{"timestamp":"2026-12-18T06:25:34.506Z","model_version":"cancel-pipeline-m5-m16-v1","endpoint":"/predict/cancel-risk","prediction":{"cancel_probability":0.1055388145486165,"flag":0},"confidence":0.1055388145486165,"latency_ms":158.76189999107737}
+{"timestamp":"2026-12-18T06:25:34.676Z","model_version":"cancel-pipeline-m5-m16-v1","endpoint":"/predict/cancel-risk","prediction":{"cancel_probability":0.016705744603289892,"flag":0},"confidence":0.016705744603289892,"latency_ms":175.15419999836013}
+{"timestamp":"2026-12-18T06:25:34.897Z","model_version":"cancel-pipeline-m5-m16-v1","endpoint":"/predict/cancel-risk","prediction":{"cancel_probability":0.04484005427651324,"flag":0},"confidence":0.04484005427651324,"latency_ms":208.18190000136383}
+{"timestamp":"2026-12-18T06:25:35.070Z","model_version":"cancel-pipeline-m5-m16-v1","endpoint":"/predict/cancel-risk","prediction":{"cancel_probability":0.050275845558071346,"flag":0},"confidence":0.050275845558071346,"latency_ms":170.24429999582935}
+{"timestamp":"2026-12-18T06:25:48.835Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":false,"source_doc_ids":["ZPOL-RF-03","ZPOL-RP-07","ZPOL-SF-02","ZPOL-QL-01","ZPOL-QL-02","ZPOL-SF-01","ZPOL-DL-02","ZPOL-DL-01","ZPOL-AC-01","ZPOL-AC-02"]},"confidence":0.2576599717140198,"latency_ms":3.1901000038487837}
+{"timestamp":"2026-12-18T06:25:48.836Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":true,"source_doc_ids":[]},"confidence":0.17790716886520386,"latency_ms":1.7386999970767647}
+{"timestamp":"2026-12-18T06:25:48.836Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":true,"source_doc_ids":[]},"confidence":0.14832806587219238,"latency_ms":3.9206999936141074}
+{"timestamp":"2026-12-18T06:25:48.846Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":true,"source_doc_ids":[]},"confidence":0.17504864931106567,"latency_ms":2.3941000108607113}
+{"timestamp":"2026-12-18T06:25:48.846Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":true,"source_doc_ids":[]},"confidence":0.12645775079727173,"latency_ms":2.07280000904575}
+{"timestamp":"2026-12-18T06:25:48.862Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":true,"source_doc_ids":[]},"confidence":0.15732049942016602,"latency_ms":4.161900011240505}
+{"timestamp":"2026-12-18T06:25:48.862Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":false,"source_doc_ids":["ZPOL-PY-02","ZPOL-PY-01","ZPOL-RF-01","ZPOL-PR-02","ZPOL-GC-04","ZPOL-DL-01","ZPOL-QL-01","ZPOL-SF-01","ZPOL-PR-01","ZPOL-AC-01"]},"confidence":0.458127498626709,"latency_ms":3.517299992381595}
+{"timestamp":"2026-12-18T06:25:48.870Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":false,"source_doc_ids":["ZPOL-DL-02","ZPOL-QL-02","ZPOL-SF-01","ZPOL-DL-01","ZPOL-GC-04","ZPOL-AC-02","ZPOL-PY-01","ZPOL-RF-01","ZPOL-RF-02","ZPOL-RP-09"]},"confidence":0.371249794960022,"latency_ms":3.454100005910732}
+{"timestamp":"2026-12-18T06:25:48.876Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":true,"source_doc_ids":[]},"confidence":0.22654712200164795,"latency_ms":2.1481000003404915}
+{"timestamp":"2026-12-18T06:25:48.887Z","model_version":"support:deterministic_stub_top_policy_verbatim","endpoint":"/support/ask","prediction":{"refused":true,"source_doc_ids":[]},"confidence":0.12676119804382324,"latency_ms":2.2573000023839995}
+```
+
+### Privacy / safety verification
+
+- Demo script checked 200/200 log lines for forbidden keys/markers; `sensitive_issue_count=0`.
+- Log entries contain no raw request body, no support question text, no answer/policy text, no PII fields, and no secrets.
+- `logs/predictions.jsonl` is gitignored (`.gitignore` already contains `logs/predictions.jsonl` and `logs/*.log`); demo used a temporary log file.
+
+### Limitations
+
+- Handler-level request/error counting means FastAPI/Pydantic 422 validation failures (before endpoint execution) are not counted as prediction requests and do not produce prediction log lines; this avoids logging invalid/raw request payloads.
+- ETA confidence is `null` because the regression model does not expose calibrated confidence; cancel confidence uses actual predicted probability; support confidence uses actual retrieval similarity when available.
+- Latency values are measured on this local Windows environment and include TestClient/app overhead; they are real measured values, not production SLOs.

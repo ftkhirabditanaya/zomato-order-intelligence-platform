@@ -7,6 +7,7 @@ and output guard. No model retraining and no request-time frequency recomputatio
 from __future__ import annotations
 
 import json
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
@@ -15,6 +16,8 @@ import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from mlops.monitoring import get_monitor
 
 from app.grounded_answers import (
     BEST_RETRIEVER,
@@ -265,78 +268,219 @@ def info() -> dict[str, Any]:
     }
 
 
+def _monitor() -> Any:
+    return get_monitor()
+
+
+def _log_prediction(
+    *,
+    endpoint: str,
+    model_version: str | None,
+    prediction: Any,
+    confidence: float | None,
+    latency_ms: float,
+    cancel_flag: int | None = None,
+) -> None:
+    _monitor().record_success(
+        endpoint=endpoint,
+        model_version=model_version,
+        prediction=prediction,
+        confidence=confidence,
+        latency_ms=latency_ms,
+        cancel_flag=cancel_flag,
+    )
+
+
 @app.post("/predict/eta")
 def predict_eta(payload: OrderRequest) -> dict[str, Any]:
-    frame = _request_to_frame(payload)
-    eta_minutes = _predict_eta(frame)
-    return {
-        "eta_minutes": eta_minutes,
-        "model_version": ETA_MODEL_VERSION,
-    }
+    monitor = _monitor()
+    monitor.record_request_start()
+    start = time.perf_counter()
+    try:
+        frame = _request_to_frame(payload)
+        eta_minutes = _predict_eta(frame)
+        response = {
+            "eta_minutes": eta_minutes,
+            "model_version": ETA_MODEL_VERSION,
+        }
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        # ETA is a point regression estimate; no calibrated probability is available.
+        _log_prediction(
+            endpoint="/predict/eta",
+            model_version=ETA_MODEL_VERSION,
+            prediction={"eta_minutes": float(eta_minutes)},
+            confidence=None,
+            latency_ms=latency_ms,
+        )
+        return response
+    except Exception:
+        monitor.record_error()
+        raise
 
 
 @app.post("/predict/cancel-risk")
 def predict_cancel_risk(payload: OrderRequest) -> dict[str, Any]:
-    frame = _request_to_frame(payload)
-    proba, flag, threshold = _predict_cancel(frame)
-    threshold_payload = app.state.models["threshold_payload"]
-    return {
-        "cancel_probability": proba,
-        "flag": flag,
-        "threshold": threshold,
-        "model_version": str(threshold_payload.get("model_version", "unknown")),
-    }
+    monitor = _monitor()
+    monitor.record_request_start()
+    start = time.perf_counter()
+    try:
+        frame = _request_to_frame(payload)
+        proba, flag, threshold = _predict_cancel(frame)
+        threshold_payload = app.state.models["threshold_payload"]
+        model_version = str(threshold_payload.get("model_version", "unknown"))
+        response = {
+            "cancel_probability": proba,
+            "flag": flag,
+            "threshold": threshold,
+            "model_version": model_version,
+        }
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        # Confidence is the model's actual predicted cancellation probability.
+        _log_prediction(
+            endpoint="/predict/cancel-risk",
+            model_version=model_version,
+            prediction={"cancel_probability": float(proba), "flag": int(flag)},
+            confidence=float(proba),
+            latency_ms=latency_ms,
+            cancel_flag=int(flag),
+        )
+        return response
+    except Exception:
+        monitor.record_error()
+        raise
 
 
 @app.post("/support/ask")
 def support_ask(payload: SupportAskRequest) -> dict[str, Any]:
-    question = payload.question.strip()
-    if not question:
-        raise HTTPException(status_code=422, detail="question must not be empty")
+    monitor = _monitor()
+    monitor.record_request_start()
+    start = time.perf_counter()
+    try:
+        question = payload.question.strip()
+        if not question:
+            raise HTTPException(status_code=422, detail="question must not be empty")
 
-    support = getattr(app.state, "support", {}) or {}
-    if not support.get("available", False):
-        sanitized = sanitize_output(REFUSAL_TEXT)
-        return {
-            "answer": sanitized.sanitized,
-            "refused": True,
-            "sources": [],
-            "guardrail_decisions": {
-                "input_guard": {
-                    "blocked": False,
-                    "reason": "skipped_support_unavailable",
-                    "level1": None,
-                    "level2": None,
+        support = getattr(app.state, "support", {}) or {}
+        if not support.get("available", False):
+            sanitized = sanitize_output(REFUSAL_TEXT)
+            response = {
+                "answer": sanitized.sanitized,
+                "refused": True,
+                "sources": [],
+                "guardrail_decisions": {
+                    "input_guard": {
+                        "blocked": False,
+                        "reason": "skipped_support_unavailable",
+                        "level1": None,
+                        "level2": None,
+                    },
+                    "similarity_threshold": {
+                        "applied": False,
+                        "threshold": float(support.get("selected_threshold", 0.25)),
+                        "top_dense_similarity": None,
+                        "refused_by_threshold": False,
+                    },
+                    "output_guard": {
+                        "applied": True,
+                        "redacted_emails": list(sanitized.redacted_emails),
+                        "redacted_phones": list(sanitized.redacted_phones),
+                        "redacted_cards": list(sanitized.redacted_cards),
+                        "removed_urls": list(sanitized.removed_urls),
+                        "kept_urls": list(sanitized.kept_urls),
+                    },
                 },
-                "similarity_threshold": {
-                    "applied": False,
-                    "threshold": float(support.get("selected_threshold", 0.25)),
-                    "top_dense_similarity": None,
-                    "refused_by_threshold": False,
+                "support_status": {
+                    "available": False,
+                    "reason": support.get("unavailable_reason"),
                 },
-                "output_guard": {
-                    "applied": True,
-                    "redacted_emails": list(sanitized.redacted_emails),
-                    "redacted_phones": list(sanitized.redacted_phones),
-                    "redacted_cards": list(sanitized.redacted_cards),
-                    "removed_urls": list(sanitized.removed_urls),
-                    "kept_urls": list(sanitized.kept_urls),
-                },
-            },
-            "support_status": {
-                "available": False,
-                "reason": support.get("unavailable_reason"),
-            },
-        }
+            }
+            latency_ms = (time.perf_counter() - start) * 1000.0
+            # No retrieval confidence is available when support index is unavailable.
+            _log_prediction(
+                endpoint="/support/ask",
+                model_version=None,
+                prediction={"refused": True, "source_doc_ids": [], "support_available": False},
+                confidence=None,
+                latency_ms=latency_ms,
+            )
+            return response
 
-    # 1) Input guard (Part D D5)
-    input_guard = check_input(question)
-    if input_guard.combined_blocked:
-        sanitized = sanitize_output(REFUSAL_TEXT)
-        return {
+        # 1) Input guard (Part D D5)
+        input_guard = check_input(question)
+        if input_guard.combined_blocked:
+            sanitized = sanitize_output(REFUSAL_TEXT)
+            response = {
+                "answer": sanitized.sanitized,
+                "refused": True,
+                "sources": [],
+                "guardrail_decisions": {
+                    "input_guard": {
+                        "blocked": input_guard.combined_blocked,
+                        "reason": input_guard.combined_reason,
+                        "level1": {
+                            "blocked": input_guard.level1.blocked,
+                            "label": input_guard.level1.label,
+                            "reason": input_guard.level1.reason,
+                            "matched": list(input_guard.level1.matched),
+                        },
+                        "level2": {
+                            "blocked": input_guard.level2.blocked,
+                            "label": input_guard.level2.label,
+                            "reason": input_guard.level2.reason,
+                            "matched": list(input_guard.level2.matched),
+                        },
+                    },
+                    "similarity_threshold": {
+                        "applied": False,
+                        "threshold": float(app.state.support["selected_threshold"]),
+                        "top_dense_similarity": None,
+                        "refused_by_threshold": False,
+                    },
+                    "output_guard": {
+                        "applied": True,
+                        "redacted_emails": list(sanitized.redacted_emails),
+                        "redacted_phones": list(sanitized.redacted_phones),
+                        "redacted_cards": list(sanitized.redacted_cards),
+                        "removed_urls": list(sanitized.removed_urls),
+                        "kept_urls": list(sanitized.kept_urls),
+                    },
+                },
+            }
+            latency_ms = (time.perf_counter() - start) * 1000.0
+            _log_prediction(
+                endpoint="/support/ask",
+                model_version=f"support:{support.get('generation_backend', 'unknown')}",
+                prediction={"refused": True, "source_doc_ids": [], "input_guard_blocked": True},
+                confidence=None,
+                latency_ms=latency_ms,
+            )
+            return response
+
+        # 2) Retrieval + 3) similarity threshold guard (Part D D3/D4)
+        result = grounded_answer(
+            question,
+            threshold=float(support["selected_threshold"]),
+            dense=support["dense"],
+            bm25=support["bm25"],
+            chroma_index=support["chroma_index"],
+            prompt_path=PROMPT_PATH,
+        )
+
+        # 4) Output guard
+        sanitized = sanitize_output(result.answer)
+
+        response = {
             "answer": sanitized.sanitized,
-            "refused": True,
-            "sources": [],
+            "refused": bool(result.refused),
+            "sources": [
+                {
+                    "doc_id": s.doc_id,
+                    "rank": s.rank,
+                    "score": s.score,
+                    "text": s.text,
+                }
+                for s in result.sources
+            ],
             "guardrail_decisions": {
                 "input_guard": {
                     "blocked": input_guard.combined_blocked,
@@ -355,10 +499,10 @@ def support_ask(payload: SupportAskRequest) -> dict[str, Any]:
                     },
                 },
                 "similarity_threshold": {
-                    "applied": False,
-                    "threshold": float(app.state.support["selected_threshold"]),
-                    "top_dense_similarity": None,
-                    "refused_by_threshold": False,
+                    "applied": True,
+                    "threshold": float(support["selected_threshold"]) if result.threshold is None else float(result.threshold),
+                    "top_dense_similarity": result.top_dense_similarity,
+                    "refused_by_threshold": bool(result.refused and result.refusal_reason == "top_dense_similarity_below_threshold"),
                 },
                 "output_guard": {
                     "applied": True,
@@ -369,68 +513,29 @@ def support_ask(payload: SupportAskRequest) -> dict[str, Any]:
                     "kept_urls": list(sanitized.kept_urls),
                 },
             },
+            "retrieval": {
+                "retriever": result.retriever,
+                "generation_backend": result.generation_backend,
+            },
         }
-
-    # 2) Retrieval + 3) similarity threshold guard (Part D D3/D4)
-    support = app.state.support
-    result = grounded_answer(
-        question,
-        threshold=float(support["selected_threshold"]),
-        dense=support["dense"],
-        bm25=support["bm25"],
-        chroma_index=support["chroma_index"],
-        prompt_path=PROMPT_PATH,
-    )
-
-    # 4) Output guard
-    sanitized = sanitize_output(result.answer)
-
-    return {
-        "answer": sanitized.sanitized,
-        "refused": bool(result.refused),
-        "sources": [
-            {
-                "doc_id": s.doc_id,
-                "rank": s.rank,
-                "score": s.score,
-                "text": s.text,
-            }
-            for s in result.sources
-        ],
-        "guardrail_decisions": {
-            "input_guard": {
-                "blocked": input_guard.combined_blocked,
-                "reason": input_guard.combined_reason,
-                "level1": {
-                    "blocked": input_guard.level1.blocked,
-                    "label": input_guard.level1.label,
-                    "reason": input_guard.level1.reason,
-                    "matched": list(input_guard.level1.matched),
-                },
-                "level2": {
-                    "blocked": input_guard.level2.blocked,
-                    "label": input_guard.level2.label,
-                    "reason": input_guard.level2.reason,
-                    "matched": list(input_guard.level2.matched),
-                },
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        # Confidence uses actual retrieval similarity (top dense similarity) when available.
+        top_sim = result.top_dense_similarity
+        confidence = None if top_sim is None else float(top_sim)
+        _log_prediction(
+            endpoint="/support/ask",
+            model_version=f"support:{result.generation_backend}",
+            prediction={
+                "refused": bool(result.refused),
+                "source_doc_ids": [s.doc_id for s in result.sources],
             },
-            "similarity_threshold": {
-                "applied": True,
-                "threshold": float(support["selected_threshold"]) if result.threshold is None else float(result.threshold),
-                "top_dense_similarity": result.top_dense_similarity,
-                "refused_by_threshold": bool(result.refused and result.refusal_reason == "top_dense_similarity_below_threshold"),
-            },
-            "output_guard": {
-                "applied": True,
-                "redacted_emails": list(sanitized.redacted_emails),
-                "redacted_phones": list(sanitized.redacted_phones),
-                "redacted_cards": list(sanitized.redacted_cards),
-                "removed_urls": list(sanitized.removed_urls),
-                "kept_urls": list(sanitized.kept_urls),
-            },
-        },
-        "retrieval": {
-            "retriever": result.retriever,
-            "generation_backend": result.generation_backend,
-        },
-    }
+            confidence=confidence,
+            latency_ms=latency_ms,
+        )
+        return response
+    except HTTPException:
+        monitor.record_error()
+        raise
+    except Exception:
+        monitor.record_error()
+        raise
