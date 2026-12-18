@@ -14,7 +14,10 @@ from typing import Any, Literal
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from mlops.monitoring import get_monitor
@@ -201,6 +204,32 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Zomato Order Intelligence Platform API", version="1.0.0", lifespan=lifespan)
 
+PREDICTION_ENDPOINTS = {"/predict/eta", "/predict/cancel-risk", "/support/ask"}
+
+
+@app.middleware("http")
+async def _prediction_timing_middleware(request: Request, call_next):
+    request.state.prediction_start = time.perf_counter()
+    return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(request: Request, exc: RequestValidationError):
+    if request.url.path in PREDICTION_ENDPOINTS:
+        start = getattr(request.state, "prediction_start", None)
+        latency_ms = (time.perf_counter() - start) * 1000.0 if start is not None else 0.0
+        monitor = _monitor()
+        # Count/log exactly once for pre-handler validation failures (no request body logged).
+        monitor.record_validation_failure(
+            endpoint=request.url.path,
+            latency_ms=latency_ms,
+            model_version=None,
+        )
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(exc.errors())},
+    )
+
 
 def _request_to_frame(payload: OrderRequest) -> pd.DataFrame:
     row = payload.model_dump()
@@ -314,7 +343,8 @@ def predict_eta(payload: OrderRequest) -> dict[str, Any]:
         )
         return response
     except Exception:
-        monitor.record_error()
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        monitor.record_failure(endpoint="/predict/eta", model_version=ETA_MODEL_VERSION, latency_ms=latency_ms)
         raise
 
 
@@ -346,7 +376,10 @@ def predict_cancel_risk(payload: OrderRequest) -> dict[str, Any]:
         )
         return response
     except Exception:
-        monitor.record_error()
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        threshold_payload = app.state.models.get("threshold_payload", {})
+        model_version = str(threshold_payload.get("model_version", "unknown"))
+        monitor.record_failure(endpoint="/predict/cancel-risk", model_version=model_version, latency_ms=latency_ms)
         raise
 
 
@@ -534,8 +567,10 @@ def support_ask(payload: SupportAskRequest) -> dict[str, Any]:
         )
         return response
     except HTTPException:
-        monitor.record_error()
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        monitor.record_failure(endpoint="/support/ask", model_version=None, latency_ms=latency_ms)
         raise
     except Exception:
-        monitor.record_error()
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        monitor.record_failure(endpoint="/support/ask", model_version=None, latency_ms=latency_ms)
         raise

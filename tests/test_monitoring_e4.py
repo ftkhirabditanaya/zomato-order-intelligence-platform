@@ -187,8 +187,7 @@ def test_multiple_requests_append_separate_lines(client, temp_monitor):
     assert all(e["endpoint"] == "/predict/eta" for e in entries)
 
 
-def test_failed_request_increments_error_without_success_log(client, temp_monitor):
-    # invalid body causes 422 before endpoint handler; no success log should be written
+def test_invalid_eta_validation_logs_safe_error_record(client, temp_monitor):
     bad = dict(RAW_PAYLOAD)
     bad["items"] = 0
     before = temp_monitor.snapshot()
@@ -196,9 +195,89 @@ def test_failed_request_increments_error_without_success_log(client, temp_monito
     assert resp.status_code == 422
     after = temp_monitor.snapshot()
     entries = _read_log_entries(temp_monitor.log_path)
-    assert len(entries) == 0
-    # request counter is not incremented by Pydantic validation failure before handler
-    assert after["total_prediction_errors"] == before["total_prediction_errors"]
+    assert len(entries) == 1
+    e = entries[0]
+    assert e["endpoint"] == "/predict/eta"
+    assert e["prediction"] is None
+    assert e["confidence"] is None
+    assert isinstance(e["latency_ms"], (int, float)) and e["latency_ms"] >= 0
+    assert e["timestamp"].endswith("Z")
+    assert after["total_prediction_requests"] == before["total_prediction_requests"] + 1
+    assert after["total_prediction_errors"] == before["total_prediction_errors"] + 1
+    assert after["successful_predictions"] == before["successful_predictions"]
+    dumped = json.dumps(e).lower()
+    # no raw request body / sensitive values
+    assert "customer_id" not in dumped
+    assert "order_ts" not in dumped
+    assert "restaurant_id" not in dumped
+    assert "1988" not in dumped
+    assert "740022" not in dumped
+
+
+def test_invalid_cancel_risk_validation_logs_safe_error_record(client, temp_monitor):
+    bad = dict(RAW_PAYLOAD)
+    bad["items"] = 0
+    before = temp_monitor.snapshot()
+    resp = client.post("/predict/cancel-risk", json=bad)
+    assert resp.status_code == 422
+    after = temp_monitor.snapshot()
+    entries = _read_log_entries(temp_monitor.log_path)
+    assert len(entries) == 1
+    e = entries[0]
+    assert e["endpoint"] == "/predict/cancel-risk"
+    assert e["prediction"] is None
+    assert e["confidence"] is None
+    assert e["latency_ms"] >= 0
+    assert after["total_prediction_requests"] == before["total_prediction_requests"] + 1
+    assert after["total_prediction_errors"] == before["total_prediction_errors"] + 1
+    assert after["successful_predictions"] == before["successful_predictions"]
+    dumped = json.dumps(e).lower()
+    assert "customer_id" not in dumped
+    assert "1988" not in dumped
+
+
+def test_invalid_support_validation_logs_safe_error_record(client, temp_monitor):
+    bad = {"question": ""}  # min_length=1 fails validation
+    before = temp_monitor.snapshot()
+    resp = client.post("/support/ask", json=bad)
+    assert resp.status_code == 422
+    after = temp_monitor.snapshot()
+    entries = _read_log_entries(temp_monitor.log_path)
+    assert len(entries) == 1
+    e = entries[0]
+    assert e["endpoint"] == "/support/ask"
+    assert e["prediction"] is None
+    assert e["confidence"] is None
+    assert e["latency_ms"] >= 0
+    assert after["total_prediction_requests"] == before["total_prediction_requests"] + 1
+    assert after["total_prediction_errors"] == before["total_prediction_errors"] + 1
+    assert after["successful_predictions"] == before["successful_predictions"]
+    dumped = json.dumps(e)
+    # no request payload/question value logged
+    assert "question" not in e
+    assert "body" not in e
+    assert "detail" not in e
+
+
+def test_handler_exception_logs_once_no_double_count(temp_monitor, monkeypatch):
+    def boom(_frame):
+        raise RuntimeError("boom")
+
+    with TestClient(app_main.app, raise_server_exceptions=False) as c:
+        monkeypatch.setattr(app_main, "_predict_eta", boom)
+        before = temp_monitor.snapshot()
+        resp = c.post("/predict/eta", json=RAW_PAYLOAD)
+    assert resp.status_code == 500
+    after = temp_monitor.snapshot()
+    entries = _read_log_entries(temp_monitor.log_path)
+    assert len(entries) == 1
+    e = entries[0]
+    assert e["endpoint"] == "/predict/eta"
+    assert e["prediction"] is None
+    assert e["confidence"] is None
+    assert e["latency_ms"] >= 0
+    assert after["total_prediction_requests"] == before["total_prediction_requests"] + 1
+    assert after["total_prediction_errors"] == before["total_prediction_errors"] + 1
     assert after["successful_predictions"] == before["successful_predictions"]
 
 

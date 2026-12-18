@@ -2,14 +2,14 @@
 
 Definitions (used by API/tests/demo):
 - Prediction request: one invocation of a prediction-producing endpoint
-  (/predict/eta, /predict/cancel-risk, /support/ask) that enters the endpoint
-  handler. FastAPI/Pydantic 422 validation errors occur before the handler and
-  are therefore not counted/logged as produced predictions.
+  (/predict/eta, /predict/cancel-risk, /support/ask). This includes requests
+  rejected by FastAPI/Pydantic validation (HTTP 422) before the endpoint handler
+  executes, which are counted and logged as safe error records.
 - Successful prediction: endpoint produced an actual API response (including a
   guarded refusal/support-unavailable refusal) and a JSON log entry was written.
-- Prediction error: endpoint handler raised an exception before producing a
-  prediction response; the error counter is incremented and no success log line
-  is written.
+- Prediction error: request failed validation or the handler raised an exception
+  before producing a prediction response; the error counter is incremented and a
+  safe JSONL error record is written (prediction/confidence null, no request body).
 """
 from __future__ import annotations
 
@@ -119,6 +119,59 @@ class PredictionMonitor:
     def record_error(self) -> None:
         with self._lock:
             self._total_prediction_errors += 1
+
+    def record_failure(
+        self,
+        *,
+        endpoint: str,
+        model_version: str | None = None,
+        latency_ms: float,
+        prediction: Any = None,
+        confidence: float | None = None,
+    ) -> dict[str, Any]:
+        """Record a failed prediction request as one safe JSONL error record.
+
+        Increments error counter and writes one JSON line. Does not increment
+        successful prediction counter and does not affect cancel-flag gauge.
+        """
+        if latency_ms < 0 or not math.isfinite(float(latency_ms)):
+            raise ValueError("latency_ms must be a finite non-negative number")
+        entry = PredictionLogEntry(
+            timestamp=utc_now_iso(),
+            model_version=None if model_version is None else str(model_version),
+            endpoint=str(endpoint),
+            prediction=prediction,
+            confidence=confidence,
+            latency_ms=float(latency_ms),
+        )
+        payload = entry.to_dict()
+        line = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        with self._lock:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.log_path.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+                fh.flush()
+            self._total_prediction_errors += 1
+            self._latencies_ms.append(float(latency_ms))
+        return payload
+
+    def record_validation_failure(
+        self,
+        *,
+        endpoint: str,
+        latency_ms: float,
+        model_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Count a pre-handler validation failure (HTTP 422) and log one safe record."""
+        with self._lock:
+            self._total_prediction_requests += 1
+        return self.record_failure(
+            endpoint=endpoint,
+            model_version=model_version,
+            latency_ms=latency_ms,
+            prediction=None,
+            confidence=None,
+        )
 
     def cancel_flagged_share_last_100(self) -> float:
         with self._lock:

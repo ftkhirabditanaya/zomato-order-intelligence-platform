@@ -311,3 +311,20 @@ P99 latency matters more than average latency because it captures the slowest re
 - Handler-level request/error counting means FastAPI/Pydantic 422 validation failures (before endpoint execution) are not counted as prediction requests and do not produce prediction log lines; this avoids logging invalid/raw request payloads.
 - ETA confidence is `null` because the regression model does not expose calibrated confidence; cancel confidence uses actual predicted probability; support confidence uses actual retrieval similarity when available.
 - Latency values are measured on this local Windows environment and include TestClient/app overhead; they are real measured values, not production SLOs.
+
+### E4 correction (validation-error monitoring, 2026-12-18)
+
+- Fixed gap: FastAPI/Pydantic 422 validation failures on `/predict/eta`, `/predict/cancel-risk`, and `/support/ask` now increment prediction request+error counters once and write exactly one safe JSONL error record (no request body/input values logged). Response remains HTTP 422 with the existing FastAPI detail shape.
+- Preserved existing 200-request demo and original measured results above; demo was not rerun.
+
+Actual verification:
+- `python -m pytest tests/test_monitoring_e4.py -q` -> `12 passed`
+- `python tests/api_checks.py` -> `API_CHECKS_PASS`
+- `python -m pytest -q` -> `539 passed, 1 warning` (existing sklearn unknown-category warning)
+- `python -m compileall -q src app guardrails scripts tests mlops` -> exit `0`
+
+Sanitized validation-error JSONL record (real temp-log run, invalid ETA body `{"items":0}` -> HTTP 422, 1 log line):
+
+```json
+{"timestamp":"2026-12-18T06:48:33.968Z","model_version":null,"endpoint":"/predict/eta","prediction":null,"confidence":null,"latency_ms":4.213399995933287}
+```
