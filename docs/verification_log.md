@@ -328,3 +328,52 @@ Sanitized validation-error JSONL record (real temp-log run, invalid ETA body `{"
 ```json
 {"timestamp":"2026-12-18T06:48:33.968Z","model_version":null,"endpoint":"/predict/eta","prediction":null,"confidence":null,"latency_ms":4.213399995933287}
 ```
+## Part E Task 5 ? Drift detection
+
+### Command (actual)
+
+```powershell
+python scripts/partE_e5_drift.py
+```
+
+### Actual results (from script)
+
+- Reference: `data/train.csv` (9568 rows), missing weather = 193
+- Original comparison: `data/test.csv` (2392 rows), missing weather = 46
+- Shifted copy (in-memory only; original test unchanged): seed=42, original heavy_rain=184/2392, target=round(0.25*2392)=598, relabelled=414, final heavy_rain=598 (25.0%), changed weather rows=414.
+
+#### Comparison A ? train vs original test (numeric)
+| feature | model_feature | KS stat | KS p-value | PSI | actual bins | class |
+|---|---|---:|---:|---:|---:|---|
+| items | model_feature | 0.008048 | 0.999620 | 0.000744 | 6 | no drift |
+| order_value_inr | model_feature | 0.013273 | 0.886114 | 0.001676 | 10 | no drift |
+| distance_km | model_feature | 0.014177 | 0.847073 | 0.003085 | 10 | no drift |
+| prep_time_min | model_feature | 0.014361 | 0.832381 | 0.002971 | 10 | no drift |
+| rider_load | model_feature | 0.004769 | 1.000000 | 0.000899 | 5 | no drift |
+| promo_used | model_feature | 0.008048 | 0.999620 | 0.000000 | 1 | no drift |
+
+Weather (categorical PSI): PSI=0.000682, class=no drift. Ref counts {clear:6566,rain:2053,heavy_rain:756,missing:193}; test counts {clear:1670,rain:492,heavy_rain:184,missing:46}.
+
+#### Comparison B ? train vs shifted test (numeric)
+| feature | model_feature | KS stat | KS p-value | PSI | actual bins | class |
+|---|---|---:|---:|---:|---:|---|
+| items | model_feature | 0.008048 | 0.999620 | 0.000744 | 6 | no drift |
+| order_value_inr | model_feature | 0.013273 | 0.886114 | 0.001676 | 10 | no drift |
+| distance_km | model_feature | 0.617845 | 3.40905e-321 | 4.889613 | 10 | significant drift |
+| prep_time_min | model_feature | 0.014361 | 0.832381 | 0.002971 | 10 | no drift |
+| rider_load | model_feature | 0.004769 | 1.000000 | 0.000899 | 5 | no drift |
+| promo_used | model_feature | 0.008048 | 0.999620 | 0.000000 | 1 | no drift |
+
+Weather (categorical PSI): PSI=0.232559, class=significant drift. Shifted counts {clear:1353,rain:400,heavy_rain:598,missing:41}.
+
+### Notes
+- All 6 numeric inputs are model features per actual Part B leakage register (`src/features.infer_feature_types`); none excluded. `prep_time_min`/`rider_load` were kept in Part B and are monitored as model features.
+- `promo_used` collapsed to 1 bin (duplicate quantile edges dropped) => PSI 0.0 by definition.
+- Missing weather treated as own category; expected counts verified (193/9568, 46/2392).
+- Drift classification used PSI thresholds only; KS reported separately.
+
+### Tests / checks
+- `python -m pytest tests/test_drift_e5.py -q` -> `9 passed`
+- `python -m pytest -q` -> `548 passed, 1 warning` (existing sklearn unknown-category warning in `tests/test_preprocessing.py`)
+- `python -m compileall -q src app guardrails scripts tests mlops` -> exit `0`
+- `git diff --check -- . ':(exclude)docs/progress_checklist.md'` -> exit `0`
