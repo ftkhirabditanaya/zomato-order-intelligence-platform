@@ -414,3 +414,25 @@ git diff --check -- . ':(exclude)docs/progress_checklist.md'
 - `python -m pytest -q` -> `553 passed, 1 warning` (existing sklearn unknown-category warning in `tests/test_preprocessing.py`)
 - `python -m compileall -q src app guardrails scripts tests mlops` -> exit `0`
 - `git diff --check -- . ':(exclude)docs/progress_checklist.md'` -> exit `0`
+## Part E Task 7 ? Version control and README
+
+### Git history audit (actual)
+- Command: `git log --date=short --pretty=format:"%h|%ad|%s" --all`
+- Total commits: 31
+- Distinct calendar days: 12 (`2026-12-04,05,06,07,09,10,11,13,15,16,17,18`) ? satisfies >=8 days, all within 2026-12-01..2026-12-20.
+- Message-length check: 30/31 messages have >=5 words. **Deficiency:** `345d2df` (2026-12-17) `Fix pinned project dependencies` has 4 words (does not literally satisfy "at least five meaningful words"). No history rewrite/manufactured commits performed.
+- Experiments/temporary artifacts: no notebook/temp experiment artifacts committed; code remains modular in `src/`, `app/`, `guardrails/`, `mlops/`, `scripts/`.
+
+### E7 documentation updates
+- Updated `README.md` to accurate engineer-facing guide (overview, actual repo structure, ordered reproduction commands with actual/verified results, free-path choices, API startup/usage, limitations/responsible use). Docker noted as unverified (Docker unavailable).
+- Created consolidated `reports/partE_serving_and_responsible_ai.md` (E1?E6 evidence cross-referenced).
+- README adjusted to preserve existing D2 documentation command string expected by tests (`python -m scripts.partD_build_index`).
+
+### Verification (actual)
+- `python tests/api_checks.py` -> `API_CHECKS_PASS`
+- `python mlops/pipeline_gates.py --train-csv data/train.csv --test-csv data/test.csv` -> `OVERALL PASS` (exit 0)
+- `python scripts/partE_e6_fairness.py` -> exit 0 (read-only JSON output)
+- `python -m pytest tests/test_partD_retrieval_index.py -q` -> `75 passed` (after README fix)
+- `python -m pytest -q` -> `553 passed, 1 warning` (existing sklearn unknown-category warning in `tests/test_preprocessing.py`)
+- `python -m compileall -q src app guardrails scripts tests mlops` -> exit 0
+- `git diff --check -- . ':(exclude)docs/progress_checklist.md'` -> exit 0
