@@ -377,3 +377,40 @@ Weather (categorical PSI): PSI=0.232559, class=significant drift. Shifted counts
 - `python -m pytest -q` -> `548 passed, 1 warning` (existing sklearn unknown-category warning in `tests/test_preprocessing.py`)
 - `python -m compileall -q src app guardrails scripts tests mlops` -> exit `0`
 - `git diff --check -- . ':(exclude)docs/progress_checklist.md'` -> exit `0`
+## Part E Task 6 ? Responsible AI
+
+### Commands (actual)
+
+```powershell
+python scripts/partE_e6_fairness.py
+python -m pytest tests/test_fairness_e6.py -q
+python tests/api_checks.py
+python -m pytest -q
+python -m compileall -q src app guardrails scripts tests mlops
+git diff --check -- . ':(exclude)docs/progress_checklist.md'
+```
+
+### Fairness (cancel-risk, test set, threshold 0.13)
+- Script: `scripts/partE_e6_fairness.py` (saved `cancel_pipeline.joblib` + `cancel_threshold.json`, original `data/test.csv`).
+- Per-city (n, pos, neg, pred_pos, TP, FP, FN, TN, selection_rate, TPR, FPR, precision):
+  - Bengaluru (518,33,485,67,14,53,19,432,0.129344,0.424242,0.109278,0.208955)
+  - Delhi (450,25,425,48,11,37,14,388,0.106667,0.440000,0.087059,0.229167)
+  - Hyderabad (426,29,397,52,17,35,12,362,0.122066,0.586207,0.088161,0.326923)
+  - Mumbai (525,29,496,87,18,69,11,427,0.165714,0.620690,0.139113,0.206897)
+  - Pune (473,41,432,56,20,36,21,396,0.118393,0.487805,0.083333,0.357143)
+- Aggregates: demographic parity difference=0.059048; equal-opportunity difference=0.196447; selection ratio=0.643678 (<0.80 flagged = true).
+
+### Human oversight bands (derived from Part B OOF cost sweep / saved threshold)
+- Lower boundary 0.13 = min expected-cost threshold (OOF cost 5684.57/1000). Upper boundary 0.30 = higher-precision sweep point (OOF precision 0.43, recall 0.18).
+- Volumes (test, n=2392): `p < 0.13` No action = 2082 (870.40/1000); `0.13 <= p < 0.30` Proactive confirmation = 232 (96.99/1000); `p >= 0.30` Human support call = 78 (32.61/1000).
+
+### Privacy
+- `docs/privacy_inventory.md` covers every column/key of the 6 generated CSVs and 2 generated JSONs.
+- Prediction logs: no raw request bodies/IDs/questions/policy text; pseudonymisation/anonymisation defined; pseudonymisation not same as anonymisation.
+
+### Tests / checks
+- `python -m pytest tests/test_fairness_e6.py -q` -> `5 passed`
+- `python tests/api_checks.py` -> `API_CHECKS_PASS`
+- `python -m pytest -q` -> `553 passed, 1 warning` (existing sklearn unknown-category warning in `tests/test_preprocessing.py`)
+- `python -m compileall -q src app guardrails scripts tests mlops` -> exit `0`
+- `git diff --check -- . ':(exclude)docs/progress_checklist.md'` -> exit `0`
